@@ -34,11 +34,11 @@ function makeBot(width: number, height: number): Bot | null {
   camera.position.set(0, 0.35, 7.2);
   camera.lookAt(0, 0.15, 0);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x3a5a7a, 0.9));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x5a6a85, 0.9));
   const key = new THREE.DirectionalLight(0xffffff, 0.9);
   key.position.set(-3, 4, 5);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0xa0d4f0, 0.6);
+  const rim = new THREE.DirectionalLight(0x9cc8ff, 0.6);
   rim.position.set(3, 1, -3);
   scene.add(rim);
 
@@ -50,18 +50,18 @@ function makeBot(width: number, height: number): Bot | null {
   const head = new THREE.Group();
   g.add(head);
 
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), std(0x0ea5e9, 0.32, 0.15));
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), std(0x3f86d8, 0.32, 0.15));
   shell.scale.set(1.08, 0.95, 0.92);
   head.add(shell);
 
-  const screen = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), std(0x082f49, 0.18, 0.3));
+  const screen = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), std(0x0f2440, 0.18, 0.3));
   screen.scale.set(0.8, 0.6, 0.42);
   screen.position.set(0, 0.02, 0.6);
   head.add(screen);
 
   const glow = new THREE.MeshStandardMaterial({
-    color: 0x8fe8ff,
-    emissive: 0x4fc3ff,
+    color: 0x8ff0ff,
+    emissive: 0x4fdcff,
     emissiveIntensity: 1.1,
     roughness: 0.3,
   });
@@ -78,12 +78,12 @@ function makeBot(width: number, height: number): Bot | null {
   head.add(mouth);
 
   [-1, 1].forEach((s) => {
-    const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 32), std(0x0369a1, 0.35, 0.2));
+    const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 32), std(0x1c4f8f, 0.35, 0.2));
     ear.rotation.z = Math.PI / 2;
     ear.position.set(s * 1.07, 0.02, 0);
     head.add(ear);
   });
-  const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.42, 16), std(0x0369a1, 0.4));
+  const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.42, 16), std(0x1c4f8f, 0.4));
   stalk.position.y = 1.08;
   head.add(stalk);
   const tipMat = new THREE.MeshStandardMaterial({
@@ -97,7 +97,7 @@ function makeBot(width: number, height: number): Bot | null {
   head.add(tip);
 
   const arms = [-1, 1].map((s) => {
-    const a = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), std(0x0284c7, 0.35, 0.1));
+    const a = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), std(0x2f6fb8, 0.35, 0.1));
     a.scale.set(0.16, 0.24, 0.16);
     a.position.set(s * 1.0, -0.62, 0.15);
     g.add(a);
@@ -178,9 +178,9 @@ export function RobotFallbackSvg({ className }: { className?: string }) {
     >
       <defs>
         <radialGradient id="botBody2d" cx="35%" cy="30%" r="75%">
-          <stop offset="0" stopColor="#7ec8f5" />
-          <stop offset=".55" stopColor="#0284c7" />
-          <stop offset="1" stopColor="#0c4a6e" />
+          <stop offset="0" stopColor="#7fb3ea" />
+          <stop offset=".55" stopColor="#3f86d8" />
+          <stop offset="1" stopColor="#0f2440" />
         </radialGradient>
         <radialGradient id="botFace2d" cx="40%" cy="30%" r="80%">
           <stop offset="0" stopColor="#ffffff" />
@@ -191,15 +191,15 @@ export function RobotFallbackSvg({ className }: { className?: string }) {
           <stop offset="1" stopColor="#f5b400" />
         </radialGradient>
       </defs>
-      <line x1="32" y1="6" x2="32" y2="15" stroke="#0284c7" strokeWidth="3" strokeLinecap="round" />
+      <line x1="32" y1="6" x2="32" y2="15" stroke="#1c4f8f" strokeWidth="3" strokeLinecap="round" />
       <circle cx="32" cy="6" r="4.2" fill="url(#botTip2d)" />
-      <rect x="8" y="26" width="5" height="14" rx="2.5" fill="#0c4a6e" />
-      <rect x="51" y="26" width="5" height="14" rx="2.5" fill="#0c4a6e" />
+      <rect x="8" y="26" width="5" height="14" rx="2.5" fill="#0f2440" />
+      <rect x="51" y="26" width="5" height="14" rx="2.5" fill="#0f2440" />
       <rect x="10" y="14" width="44" height="40" rx="15" fill="url(#botBody2d)" />
       <rect x="15" y="21" width="34" height="25" rx="10" fill="url(#botFace2d)" />
-      <ellipse cx="25" cy="32" rx="3.4" ry="4.2" fill="#0c4a6e" />
-      <ellipse cx="39" cy="32" rx="3.4" ry="4.2" fill="#0c4a6e" />
-      <path d="M27 39.5 q5 3.5 10 0" stroke="#0c4a6e" strokeWidth="2" fill="none" strokeLinecap="round" />
+      <ellipse cx="25" cy="32" rx="3.4" ry="4.2" fill="#0f2440" />
+      <ellipse cx="39" cy="32" rx="3.4" ry="4.2" fill="#0f2440" />
+      <path d="M27 39.5 q5 3.5 10 0" stroke="#0f2440" strokeWidth="2" fill="none" strokeLinecap="round" />
       <rect x="22" y="55" width="20" height="8" rx="4" fill="url(#botBody2d)" />
     </svg>
   );
