@@ -15,6 +15,7 @@ interface Bot {
   lookY: number;
   setMood: (m: RobotMood) => void;
   hop: (t: number) => void;
+  wave: (t: number) => void;
   tick: (t: number) => void;
 }
 
@@ -119,6 +120,10 @@ function makeBot(width: number, height: number): Bot | null {
       mouth.position.y = m === 'happy' ? -0.24 : -0.2;
     },
     hop(t) {
+      self.hopAt = t;
+    },
+    wave(t) {
+      self.waveAt = t;
       self.hopAt = t;
     },
     tick(t) {
@@ -232,6 +237,7 @@ export function RobotMascot({ size = 110, mood = 'ok', lookAtRef, className }: R
     let raf = 0;
     const t0 = performance.now();
     const clock = () => (performance.now() - t0) / 1000;
+    bot.wave(clock());
 
     const aim = (px: number, py: number) => {
       const r = container.getBoundingClientRect();
@@ -266,7 +272,10 @@ export function RobotMascot({ size = 110, mood = 'ok', lookAtRef, className }: R
 
   useEffect(() => {
     botRef.current?.setMood(mood);
-    if (mood !== 'ok') botRef.current?.hop(performance.now() / 1000);
+    if (mood === 'ok') return;
+    botRef.current?.hop(performance.now() / 1000);
+    const revert = setTimeout(() => botRef.current?.setMood('ok'), 2600);
+    return () => clearTimeout(revert);
   }, [mood]);
 
   if (!supportsWebGL) {
