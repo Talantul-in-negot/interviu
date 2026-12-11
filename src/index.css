@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  background-image: url('/pattern-ai.svg');
+  background-repeat: repeat;
+  background-size: 320px 320px;
+  background-attachment: fixed;
+  min-height: 100vh;
+}
+
+html.dark body {
+  background-image: url('/pattern-ai-dark.svg');
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+.focus-ring {
+  @apply outline-none focus-visible:ring-2 focus-visible:ring-mint-600 focus-visible:ring-offset-2 dark:focus-visible:ring-mint-300 dark:focus-visible:ring-offset-mint-900;
+}
+
+.prose-answer :is(h1, h2, h3) {
+  @apply font-semibold text-mint-800 dark:text-mint-200 mt-3 mb-1;
+}
+.prose-answer p {
+  @apply mb-2 leading-relaxed;
+}
+.prose-answer ul, .prose-answer ol {
+  @apply mb-2 ml-5 list-disc space-y-1;
+}
+.prose-answer code {
+  @apply rounded bg-mint-100 dark:bg-mint-900 px-1 py-0.5 text-[0.9em];
+}
+.prose-answer pre {
+  @apply mb-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-slate-100;
+}
+.prose-answer pre code {
+  @apply bg-transparent p-0 text-inherit;
+}
+.prose-answer table {
+  @apply mb-2 w-full border-collapse text-sm;
+}
+.prose-answer th, .prose-answer td {
+  @apply border border-mint-200 dark:border-mint-700 px-2 py-1 text-left;
+}

@@ -1,0 +1,27 @@
+import { HashRouter, Routes, Route } from 'react-router-dom';
+import { Layout } from './components/Layout';
+import { Home } from './pages/Home';
+import { Flashcards } from './pages/Flashcards';
+import { Browse } from './pages/Browse';
+import { MockInterview } from './pages/MockInterview';
+import { Dashboard } from './pages/Dashboard';
+import { MyQuestions } from './pages/MyQuestions';
+import { Settings } from './pages/Settings';
+
+export default function App() {
+  return (
+    <HashRouter>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Home />} />
+          <Route path="flashcards" element={<Flashcards />} />
+          <Route path="browse" element={<Browse />} />
+          <Route path="mock" element={<MockInterview />} />
+          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="my-questions" element={<MyQuestions />} />
+          <Route path="settings" element={<Settings />} />
+        </Route>
+      </Routes>
+    </HashRouter>
+  );
+}

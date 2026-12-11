@@ -1,0 +1,108 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { Question } from '../data/types';
+import seedQuestions from '../data/questions.json';
+import type { AppSettings, QuestionProgress, ReviewLogEntry } from '../data/progress';
+import { DEFAULT_SETTINGS, EMPTY_PROGRESS } from '../data/progress';
+import { review, type Rating } from '../lib/scheduler';
+import { buildExport, validateImport, type ExportedData } from '../lib/storage';
+
+const SEED: Question[] = seedQuestions as Question[];
+
+interface AppState {
+  customQuestions: Question[];
+  progress: Record<string, QuestionProgress>;
+  reviewLog: ReviewLogEntry[];
+  settings: AppSettings;
+
+  allQuestions: () => Question[];
+  progressOf: (id: string) => QuestionProgress;
+
+  rate: (questionId: string, rating: Rating, mode: 'flashcard' | 'mock') => void;
+  setNotes: (questionId: string, notes: string) => void;
+
+  addQuestion: (q: Omit<Question, 'id' | 'custom'>) => Question;
+  updateQuestion: (id: string, patch: Partial<Question>) => void;
+  deleteQuestion: (id: string) => void;
+
+  updateSettings: (patch: Partial<AppSettings>) => void;
+
+  exportData: () => ExportedData;
+  importData: (raw: unknown) => { ok: boolean; errors: string[] };
+  resetAllProgress: () => void;
+}
+
+export const useAppStore = create<AppState>()(
+  persist(
+    (set, get) => ({
+      customQuestions: [],
+      progress: {},
+      reviewLog: [],
+      settings: DEFAULT_SETTINGS,
+
+      allQuestions: () => [...SEED, ...get().customQuestions],
+      progressOf: (id) => get().progress[id] ?? EMPTY_PROGRESS,
+
+      rate: (questionId, rating, mode) => {
+        const prev = get().progressOf(questionId);
+        const scheduling = review(prev.scheduling, rating, new Date());
+        const entry: ReviewLogEntry = { questionId, rating, at: new Date().toISOString(), mode };
+        set((s) => ({
+          progress: { ...s.progress, [questionId]: { ...prev, scheduling } },
+          reviewLog: [...s.reviewLog, entry],
+        }));
+      },
+
+      setNotes: (questionId, notes) => {
+        const prev = get().progressOf(questionId);
+        set((s) => ({ progress: { ...s.progress, [questionId]: { ...prev, notes } } }));
+      },
+
+      addQuestion: (q) => {
+        const newQuestion: Question = { ...q, id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, custom: true };
+        set((s) => ({ customQuestions: [...s.customQuestions, newQuestion] }));
+        return newQuestion;
+      },
+
+      updateQuestion: (id, patch) => {
+        set((s) => ({
+          customQuestions: s.customQuestions.map((q) => (q.id === id ? { ...q, ...patch } : q)),
+        }));
+      },
+
+      deleteQuestion: (id) => {
+        set((s) => ({
+          customQuestions: s.customQuestions.filter((q) => q.id !== id),
+          progress: Object.fromEntries(Object.entries(s.progress).filter(([k]) => k !== id)),
+        }));
+      },
+
+      updateSettings: (patch) => {
+        set((s) => ({ settings: { ...s.settings, ...patch } }));
+      },
+
+      exportData: () => {
+        const s = get();
+        return buildExport(s.customQuestions, s.progress, s.reviewLog, s.settings);
+      },
+
+      importData: (raw) => {
+        const result = validateImport(raw);
+        if (!result.ok || !result.data) return { ok: false, errors: result.errors };
+        const data = result.data;
+        set((s) => ({
+          customQuestions: data.customQuestions,
+          progress: data.progress,
+          reviewLog: data.reviewLog,
+          settings: { ...data.settings, aiApiKey: s.settings.aiApiKey },
+        }));
+        return { ok: true, errors: [] };
+      },
+
+      resetAllProgress: () => set({ progress: {}, reviewLog: [] }),
+    }),
+    { name: 'interviewprep-store' },
+  ),
+);
+
+export { SEED as seedQuestions };

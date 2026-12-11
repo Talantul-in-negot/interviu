@@ -1,0 +1,501 @@
+[
+  {
+    "id": "oop-1",
+    "text": "Care sunt principiile OOP? O clasă poate moșteni mai multe clase? Dar poate implementa mai multe interfețe?",
+    "category": "oop",
+    "difficulty": "easy",
+    "tags": ["oop", "inheritance", "interfaces"],
+    "answerMd": "Există patru principii fundamentale ale programării orientate pe obiect:\n\n1. **Encapsulation (Încapsulare)** – ascunderea detaliilor interne ale unui obiect și expunerea controlată a acestora prin metode publice (ex: atribute `private` + getter/setter).\n2. **Inheritance (Moștenire)** – permite unei clase să preia proprietățile și comportamentul altei clase, cu `extends`.\n3. **Polymorphism (Polimorfism)** – permite utilizarea unui obiect printr-o referință de tip părinte sau interfață, comportamentul concret fiind determinat de obiectul efectiv.\n4. **Abstraction (Abstractizare)** – ascunderea detaliilor de implementare și expunerea caracteristicilor esențiale, folosind interfețe și clase abstracte.\n\n**Poate o clasă să moștenească mai multe clase?** Nu — Java nu suportă moștenirea multiplă de clase; o clasă poate extinde o singură clasă.\n\n**Poate implementa mai multe interfețe?** Da — o clasă poate implementa oricâte interfețe.",
+    "interviewerNote": "Candidatul să cunoască cele patru principii OOP și să facă distincția între `extends` și `implements`."
+  },
+  {
+    "id": "oop-2",
+    "text": "Care este diferența dintre Overriding și Overloading?",
+    "category": "oop",
+    "difficulty": "medium",
+    "tags": ["oop", "polymorphism"],
+    "answerMd": "Ambele concepte permit existența mai multor metode cu același nume, dar funcționează diferit.\n\n**Method Overloading**\n- Mai multe metode cu același nume, dar cu liste de parametri diferite (număr, tip sau ordine).\n- Se rezolvă la *compile time* (compile-time polymorphism).\n- Tipul returnat nu este suficient pentru a diferenția două metode.\n\n**Method Overriding**\n- O clasă copil redefinește o metodă moștenită de la clasa părinte; semnătura trebuie să fie compatibilă.\n- Se rezolvă la *runtime* (runtime polymorphism).\n- Permite unei clase copil să ofere o implementare specifică.",
+    "interviewerNote": "Să știe că Overloading se bazează pe parametri, iar Overriding pe redefinirea comportamentului moștenit."
+  },
+  {
+    "id": "oop-3",
+    "text": "Care sunt modificatorii de acces în Java? Dacă nu specifici niciun modificator, ce se întâmplă?",
+    "category": "oop",
+    "difficulty": "easy",
+    "tags": ["oop", "access-modifiers"],
+    "answerMd": "Java are patru niveluri de acces:\n\n| Modificator | Aceeași clasă | Același package | Subclasă în alt package | Orice clasă |\n|---|---|---|---|---|\n| `private` | Da | Nu | Nu | Nu |\n| default (package-private) | Da | Da | Nu | Nu |\n| `protected` | Da | Da | Da* | Nu |\n| `public` | Da | Da | Da | Da |\n\n\\* Accesul `protected` din alt package este permis prin moștenire, cu anumite restricții privind referința utilizată.\n\nDacă nu specificăm niciun modificator, se aplică accesul **package-private** — elementul poate fi accesat doar din clasele aflate în același package.",
+    "interviewerNote": "Să cunoască diferența dintre `private`, `protected`, `public` și accesul implicit."
+  },
+  {
+    "id": "oop-4",
+    "text": "Care este diferența dintre o clasă abstractă și o interfață? Pot fi instanțiate? Când ai folosi fiecare?",
+    "category": "oop",
+    "difficulty": "medium",
+    "tags": ["oop", "interfaces", "abstract-class"],
+    "answerMd": "**Clasa abstractă:**\n- Se declară cu `abstract`, nu poate fi instanțiată direct.\n- Poate avea metode abstracte și concrete, constructori, variabile de instanță și stare.\n- O clasă poate extinde o singură clasă abstractă.\n\n**Interfața:**\n- Se declară cu `interface`, nu poate fi instanțiată direct.\n- Definește un contract; poate conține metode abstracte, dar și `default`, `static` și (din Java 9) `private`.\n- Câmpurile sunt implicit `public static final`.\n- O clasă poate implementa mai multe interfețe.\n\n**Când folosim fiecare?**\n- Interfață — când vrem un contract comun pentru clase cu implementări complet diferite.\n- Clasă abstractă — când clasele au relație de moștenire și împărtășesc stare și comportament comun.\n\nExemplu: `Flyable` poate fi o interfață implementată de `Bird` și `Airplane`, în timp ce `Animal` poate fi o clasă abstractă extinsă de `Dog` și `Cat`.",
+    "interviewerNote": "Înțelegerea diferenței dintre contract și reutilizarea implementării."
+  },
+  {
+    "id": "oop-5",
+    "text": "Care este diferența dintre o primitivă și un obiect în Java? Ce valori implicite au? Cum se comportă ca parametri ai unei metode?",
+    "category": "oop",
+    "difficulty": "medium",
+    "tags": ["oop", "primitives", "pass-by-value"],
+    "answerMd": "Java are 8 tipuri primitive: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`. Tipurile primitive stochează direct valori, variabilele obiect stochează referințe către obiecte.\n\n**Valori implicite** (pentru câmpurile unei clase):\n\n| Tip | Valoare implicită |\n|---|---|\n| `byte,short,int,long` | `0` |\n| `float,double` | `0.0` |\n| `char` | `'\\u0000'` |\n| `boolean` | `false` |\n| Obiecte | `null` |\n\nVariabilele locale **nu** primesc automat o valoare implicită — trebuie inițializate.\n\n**Ca parametri:** Java transmite întotdeauna argumentele **prin valoare** (pass-by-value). Pentru primitive se copiază valoarea (modificarea în metodă nu afectează apelantul). Pentru obiecte se copiază valoarea *referinței* — metoda poate modifica obiectul la care se referă, dar nu poate schimba referința originală a apelantului.",
+    "interviewerNote": "Să știe că Java este întotdeauna pass-by-value, inclusiv pentru obiecte."
+  },
+  {
+    "id": "oop-6",
+    "text": "Poți avea într-o clasă un constructor privat? Dar mai poți extinde clasa aceea?",
+    "category": "oop",
+    "difficulty": "hard",
+    "tags": ["oop", "constructors", "singleton"],
+    "answerMd": "Da, o clasă poate avea constructor privat — acesta împiedică instanțierea din exteriorul clasei.\n\n```java\nclass Singleton {\n  private static final Singleton INSTANCE = new Singleton();\n  private Singleton() {}\n  public static Singleton getInstance() { return INSTANCE; }\n}\n```\n\nEste utilizat în special pentru pattern-ul Singleton.\n\n**Mai poate fi extinsă clasa?** Depinde de constructori. Dacă singurul constructor este privat, o clasă copil din exterior nu îl poate apela prin `super()`, deci nu poate extinde clasa în mod obișnuit. Totuși, o clasă imbricată (nested) cu acces la constructorul privat îl poate apela.",
+    "interviewerNote": "Să înțeleagă rolul constructorului privat și legătura cu Singleton."
+  },
+  {
+    "id": "oop-7",
+    "text": "Ce semnificație are modificatorul `static` în cazul unei variabile care aparține unei clase?",
+    "category": "oop",
+    "difficulty": "easy",
+    "tags": ["oop", "static"],
+    "answerMd": "`static` indică faptul că variabila aparține clasei, nu fiecărei instanțe în parte — toate obiectele clasei împart aceeași variabilă. Poate fi accesată folosind numele clasei; e folosită pentru constante comune, contoare sau date partajate la nivelul clasei.\n\nO variabilă `static` nu este neapărat constantă — pentru o constantă se folosește de regulă `static final`."
+  },
+  {
+    "id": "coll-1",
+    "text": "Poți să dai exemple de colecții cu care ai lucrat? Care este diferența dintre List și Set?",
+    "category": "collections",
+    "difficulty": "easy",
+    "tags": ["collections", "list", "set"],
+    "answerMd": "Java Collections Framework oferă structuri pentru stocarea și manipularea grupurilor de obiecte. Exemple: `ArrayList`, `LinkedList`, `HashSet`, `TreeSet`, `HashMap`, `TreeMap`, `LinkedHashSet`.\n\n**List:** păstrează ordinea elementelor, permite duplicate, permite acces după index.\n\n**Set:** nu garantează întotdeauna ordinea, nu permite duplicate, nu oferă acces prin index."
+  },
+  {
+    "id": "coll-2",
+    "text": "Cum poți elimina elementele duplicate dintr-un List?",
+    "category": "collections",
+    "difficulty": "medium",
+    "tags": ["collections", "streams"],
+    "answerMd": "Putem transforma lista într-un `Set`, care nu permite duplicate:\n\n```java\nList<String> names = Arrays.asList(\"John\", \"Mary\", \"John\", \"Alex\");\nList<String> uniqueNames = new ArrayList<>(new LinkedHashSet<>(names));\n```\n\nAm folosit `LinkedHashSet` ca să păstrăm ordinea inițială. Alternativ, cu Java 8 Streams:\n\n```java\nList<String> uniqueNames = names.stream().distinct().collect(Collectors.toList());\n```\n\n`distinct()` elimină duplicatele și păstrează ordinea de întâlnire.",
+    "interviewerNote": "Să cunoască atât varianta cu Set, cât și varianta cu Streams."
+  },
+  {
+    "id": "coll-3",
+    "text": "Care este diferența dintre List și ArrayList?",
+    "category": "collections",
+    "difficulty": "easy",
+    "tags": ["collections", "list"],
+    "answerMd": "`List` este o interfață, `ArrayList` este o implementare concretă a acesteia (utilizează intern un array redimensionabil).\n\n```java\nList<String> names = new ArrayList<>();\n```\n\nEste recomandat să declarăm variabila folosind interfața (`List`), nu implementarea concretă, ca să putem schimba ulterior implementarea (`new LinkedList<>()`) fără să modificăm codul dependent.",
+    "interviewerNote": "Să înțeleagă diferența dintre interfață și implementare."
+  },
+  {
+    "id": "coll-4",
+    "text": "Când ai folosi un Map? Dă un exemplu.",
+    "category": "collections",
+    "difficulty": "easy",
+    "tags": ["collections", "map"],
+    "answerMd": "Un `Map` stochează perechi cheie-valoare; fiecare cheie este unică, dar valorile pot fi duplicate. Util când vrem să găsim rapid o valoare pe baza unei chei.\n\nExemple: asocierea ID-ului unui utilizator cu numele; numărarea aparițiilor cuvintelor; cache-uri; configurații."
+  },
+  {
+    "id": "coll-5",
+    "text": "Ce rol are metoda hashCode din clasa Object?",
+    "category": "collections",
+    "difficulty": "medium",
+    "tags": ["collections", "hashcode", "equals"],
+    "answerMd": "`hashCode()` returnează un întreg asociat unui obiect, folosit de structurile bazate pe hashing (`HashMap`, `HashSet`).\n\nContractul `equals()`/`hashCode()`:\n1. Dacă două obiecte sunt egale conform `equals()`, trebuie să aibă același `hashCode()`.\n2. Dacă au același `hashCode()`, nu înseamnă neapărat că sunt egale.\n3. Dacă suprascriem `equals()`, trebuie să suprascriem și `hashCode()`.\n\n```java\nclass User {\n  private int id;\n  @Override public boolean equals(Object obj) {\n    if (this == obj) return true;\n    if (!(obj instanceof User)) return false;\n    return id == ((User) obj).id;\n  }\n  @Override public int hashCode() { return Objects.hash(id); }\n}\n```",
+    "interviewerNote": "Să înțeleagă importanța contractului equals/hashCode pentru HashMap și HashSet."
+  },
+  {
+    "id": "coll-6",
+    "text": "Care este diferența dintre HashSet și HashMap?",
+    "category": "collections",
+    "difficulty": "easy",
+    "tags": ["collections", "hashmap", "hashset"],
+    "answerMd": "| HashSet | HashMap |\n|---|---|\n| Implementează Set | Implementează Map |\n| Stochează elemente unice | Stochează perechi key-value |\n| Nu permite duplicate | Nu permite chei duplicate |\n| Nu permite indexare | Accesează valorile prin cheie |\n| Permite un singur element null | Permite o cheie null și valori null |\n\n`HashSet` utilizează intern un `HashMap` pentru stocarea elementelor."
+  },
+  {
+    "id": "java8-1",
+    "text": "Care sunt tipurile de excepții în Java? Cum se tratează excepțiile? La ce folosește blocul finally?",
+    "category": "java8",
+    "difficulty": "medium",
+    "tags": ["exceptions", "try-catch"],
+    "answerMd": "Toate excepțiile și erorile derivă din `Throwable`. Există două categorii:\n\n**1. Checked Exceptions** — verificate la compilare; trebuie tratate cu `try-catch` sau declarate cu `throws` (ex: `IOException`, `SQLException`).\n\n**2. Unchecked Exceptions** — subclase ale `RuntimeException`; nu trebuie obligatoriu declarate (ex: `NullPointerException`, `ArithmeticException`, `IllegalArgumentException`).\n\nExistă și `Error`, pentru probleme grave ale JVM (ex: `OutOfMemoryError`).\n\n```java\ntry {\n  int result = 10 / 0;\n} catch (ArithmeticException e) {\n  System.out.println(\"Division by zero\");\n} finally {\n  System.out.println(\"Execution finished\");\n}\n```\n\n`finally` se execută indiferent dacă apare sau nu o excepție — folosit pentru cleanup (eliberarea resurselor).",
+    "interviewerNote": "Diferența dintre checked și unchecked, rolul finally."
+  },
+  {
+    "id": "java8-2",
+    "text": "Ce îmi poți spune despre mecanismul try-with-resources?",
+    "category": "java8",
+    "difficulty": "medium",
+    "tags": ["exceptions", "java7"],
+    "answerMd": "Introdus în Java 7, permite gestionarea automată a resurselor care implementează `AutoCloseable`; resursa este închisă automat la finalul blocului `try`, inclusiv dacă apare o excepție.\n\n```java\ntry (BufferedReader reader = new BufferedReader(new FileReader(\"file.txt\"))) {\n  System.out.println(reader.readLine());\n} catch (IOException e) {\n  e.printStackTrace();\n}\n```\n\nNu mai e nevoie să apelăm `close()` manual în `finally`. Mai multe resurse sunt închise automat în ordine inversă deschiderii.\n\n**Vs. finally:** try-with-resources gestionează automat închiderea resurselor; `finally` e un mecanism general de cleanup."
+  },
+  {
+    "id": "java8-3",
+    "text": "Ai lucrat cu thread-uri? Ce îmi poți spune despre o metodă care are atributul synchronized?",
+    "category": "java8",
+    "difficulty": "medium",
+    "tags": ["concurrency", "threads"],
+    "answerMd": "Thread-urile permit executarea concurentă a mai multor secvențe de cod. Java oferă `Thread`, `Runnable`, `Callable`, `ExecutorService`.\n\n`synchronized` asigură că un singur thread poate executa simultan o secțiune de cod protejată de același monitor:\n\n```java\nclass Counter {\n  private int count = 0;\n  public synchronized void increment() { count++; }\n}\n```\n\nO metodă `synchronized` de instanță blochează monitorul obiectului curent (`this`); o metodă `static synchronized` blochează monitorul obiectului `Class` al clasei. Scopul este prevenirea problemelor de concurență, precum race conditions."
+  },
+  {
+    "id": "java8-4",
+    "text": "Ai lucrat cu lambda-uri și Streams? Ce este un lambda?",
+    "category": "java8",
+    "difficulty": "easy",
+    "tags": ["java8", "lambda", "streams"],
+    "answerMd": "Lambda expressions (Java 8) permit implementarea concisă a interfețelor funcționale (interfață cu o singură metodă abstractă).\n\n```java\nRunnable r = () -> System.out.println(\"Hello\");\n```\n\nSintaxa generală: `(parameters) -> expression`.\n\n**Streams** permit procesarea declarativă a colecțiilor: `filter()`, `map()`, `sorted()`, `distinct()`, `collect()`, `forEach()`. Un Stream nu stochează date, le procesează dintr-o sursă.\n\n```java\nList<String> result = names.stream()\n  .filter(name -> name.contains(\"s\"))\n  .collect(Collectors.toList());\n```"
+  },
+  {
+    "id": "java8-5",
+    "text": "Avem o listă de String-uri. Cum determinăm primul element care conține litera „s”?",
+    "category": "java8",
+    "difficulty": "medium",
+    "tags": ["streams", "exercise"],
+    "answerMd": "Folosim `filter()` împreună cu `findFirst()`:\n\n```java\nList<String> names = Arrays.asList(\"John\", \"Steve\", \"Mary\", \"Susan\");\nOptional<String> result = names.stream()\n  .filter(name -> name.contains(\"s\"))\n  .findFirst();\n```\n\nRezultatul va fi `Optional.empty()` dacă nu există niciun element potrivit. Aici rezultatul este `Optional[\"Steve\"]`. Atenție: `contains(\"s\")` e case-sensitive, nu găsește `S` mare."
+  },
+  {
+    "id": "java8-6",
+    "text": "Ce tip are rezultatul obținut? Ce înseamnă Optional? Ce se întâmplă dacă faci get() pe un Optional gol? Cum verifici dacă este prezent?",
+    "category": "java8",
+    "difficulty": "medium",
+    "tags": ["optional", "streams"],
+    "answerMd": "Rezultatul e de tip `Optional<String>`. `Optional` (Java 8) e un container ce poate conține o valoare sau poate fi gol — folosit pentru a exprima explicit absența unei valori și a reduce `null`.\n\n```java\nOptional<String> value = Optional.of(\"John\");\nOptional<String> empty = Optional.empty();\nif (result.isPresent()) { System.out.println(result.get()); }\n```\n\nDacă apelăm `get()` pe un Optional gol, se aruncă `NoSuchElementException`. Preferabil folosim `orElse()`, `orElseGet()` sau `ifPresent()`."
+  },
+  {
+    "id": "java8-7",
+    "text": "Cum putem obține un String în loc de Optional? (orElse)",
+    "category": "java8",
+    "difficulty": "easy",
+    "tags": ["optional", "streams"],
+    "answerMd": "Folosim `orElse()`:\n\n```java\nString result = names.stream()\n  .filter(name -> name.contains(\"s\"))\n  .findFirst()\n  .orElse(\"No result found\");\n```\n\nDacă e găsită o valoare, e returnată; altfel se returnează valoarea implicită. `orElseGet()` primește un `Supplier` și evaluează alternativa doar dacă Optional e gol."
+  },
+  {
+    "id": "java8-8",
+    "text": "Cum putem obține o listă cu toate elementele care conțin litera „s”?",
+    "category": "java8",
+    "difficulty": "easy",
+    "tags": ["streams", "exercise"],
+    "answerMd": "Folosim `filter()` și `collect()`:\n\n```java\nList<String> result = names.stream()\n  .filter(name -> name.contains(\"s\"))\n  .collect(Collectors.toList());\n```\n\nSpre deosebire de `findFirst()` (care returnează primul element într-un Optional), `collect()` colectează toate elementele într-o listă."
+  },
+  {
+    "id": "java8-9",
+    "text": "Cum putem obține o listă cu toate elementele care conțin litera „s”, dar în care litera „s” să fie înlocuită cu „*”?",
+    "category": "java8",
+    "difficulty": "hard",
+    "tags": ["streams", "exercise"],
+    "answerMd": "Folosim `filter()` pentru selectare și `map()` pentru transformare:\n\n```java\nList<String> result = names.stream()\n  .filter(name -> name.contains(\"s\"))\n  .map(name -> name.replace(\"s\", \"*\"))\n  .collect(Collectors.toList());\n```\n\nExemplu: `Steve` → exclus (nu conține `s` mic); `Marius` → `Mari*u`; `Susan` → `Su*an` (doar `s` mic e înlocuit, primul `S` rămâne).",
+    "interviewerNote": "Candidatul să înțeleagă diferența dintre filter, map, findFirst, Optional și collect — exercițiu foarte bun pentru Java 8."
+  },
+  {
+    "id": "dp-1",
+    "text": "Ai auzit de Design Patterns? Poți da câteva exemple?",
+    "category": "design-patterns",
+    "difficulty": "easy",
+    "tags": ["design-patterns"],
+    "answerMd": "Design Patterns sunt soluții generale, reutilizabile, pentru probleme frecvente în proiectarea software — nu cod gata scris, ci modele de organizare.\n\n| Categorie | Scop | Exemple |\n|---|---|---|\n| Creational | Gestionarea creării obiectelor | Singleton, Factory, Builder |\n| Structural | Organizarea relațiilor dintre clase | Adapter, Decorator, Facade |\n| Behavioral | Interacțiunea/comportamentul obiectelor | Observer, Strategy, Command |\n\n- **Singleton** – o singură instanță a unei clase.\n- **Factory** – încapsulează logica de creare a obiectelor.\n- **Builder** – construiește obiecte complexe pas cu pas.\n- **Observer** – notifică mai multe obiecte la schimbarea stării unui obiect.\n- **Strategy** – schimbă algoritmul folosit fără a modifica codul client.",
+    "interviewerNote": "Nu e obligatoriu să cunoască toate pattern-urile — e suficient 2-3 explicate bine, cu exemple."
+  },
+  {
+    "id": "dp-2",
+    "text": "Cum creăm o clasă Singleton?",
+    "category": "design-patterns",
+    "difficulty": "medium",
+    "tags": ["design-patterns", "singleton"],
+    "answerMd": "```java\npublic class Singleton {\n  private static final Singleton INSTANCE = new Singleton();\n  private Singleton() {}\n  public static Singleton getInstance() { return INSTANCE; }\n}\n```\n\n- Constructorul `private` împiedică instanțierea din exterior.\n- Instanța `static` + `final` — aparține clasei și nu poate fi reasignată.\n- `getInstance()` oferă accesul la instanța unică.\n\nAceastă variantă (*Eager Initialization*) e thread-safe datorită inițializării claselor în Java. O alternativă foarte bună e `enum`:\n\n```java\npublic enum Singleton { INSTANCE; }\n```\n\nOferă protecție suplimentară împotriva serializării și reflecției."
+  },
+  {
+    "id": "dp-3",
+    "text": "Care sunt utilizările unei clase Singleton?",
+    "category": "design-patterns",
+    "difficulty": "easy",
+    "tags": ["design-patterns", "singleton", "spring"],
+    "answerMd": "Singleton e util când avem nevoie de o instanță comună, partajată: configurația globală a aplicației, un registry de servicii, un manager de resurse partajate, un cache. Trebuie folosit cu atenție — poate introduce dependențe globale și îngreuna testarea unitară.\n\n**Observație pentru interviu:** în Spring, bean-urile au implicit scope `singleton` — Spring gestionează deja instanța unică în container, nu e nevoie să implementăm manual Singleton pentru fiecare serviciu Spring."
+  },
+  {
+    "id": "maven-1",
+    "text": "Ce este Maven?",
+    "category": "maven",
+    "difficulty": "easy",
+    "tags": ["maven", "build-tools"],
+    "answerMd": "Maven e un build automation și dependency management tool pentru proiecte Java: gestionează dependențele externe, compilarea, testele, generarea artefactelor (JAR/WAR), procesul de build și structura proiectului.\n\nFolosește `pom.xml` (Project Object Model):\n\n```xml\n<dependency>\n  <groupId>org.springframework.boot</groupId>\n  <artifactId>spring-boot-starter-web</artifactId>\n  <version>3.4.0</version>\n</dependency>\n```"
+  },
+  {
+    "id": "maven-2",
+    "text": "Ce face comanda `mvn clean`? Ce alte comenzi ai folosit?",
+    "category": "maven",
+    "difficulty": "easy",
+    "tags": ["maven"],
+    "answerMd": "`mvn clean` șterge directorul `target`, unde Maven stochează fișierele generate de build.\n\n| Comandă | Ce face |\n|---|---|\n| `mvn compile` | Compilează codul sursă |\n| `mvn test` | Compilează și execută testele |\n| `mvn package` | Creează artefactul JAR/WAR |\n| `mvn install` | Instalează artefactul în repository-ul local |\n| `mvn clean install` | Curăță, construiește, testează, instalează |\n| `mvn dependency:tree` | Afișează arborele dependențelor |\n\n`package` creează artefactul; `install` îl publică în repository-ul Maven local (`~/.m2/repository`)."
+  },
+  {
+    "id": "maven-3",
+    "text": "Cum se numește fișierul de configurare al proiectului folosit de Maven?",
+    "category": "maven",
+    "difficulty": "easy",
+    "tags": ["maven", "pom"],
+    "answerMd": "`pom.xml` (Project Object Model). Conține informații despre proiect, Group ID, Artifact ID, versiune, dependențe, plugin-uri Maven, configurația build-ului.\n\n```xml\n<groupId>com.example</groupId>\n<artifactId>demo</artifactId>\n<version>1.0.0</version>\n```"
+  },
+  {
+    "id": "spring-1",
+    "text": "Ce este Spring?",
+    "category": "spring",
+    "difficulty": "easy",
+    "tags": ["spring", "ioc"],
+    "answerMd": "Spring e un framework open-source pentru aplicații Java enterprise, ce simplifică dezvoltarea prin: Dependency Injection, Inversion of Control, AOP, gestionarea tranzacțiilor, acces la baze de date, servicii REST, integrare cu alte tehnologii.\n\nConceptul central e **IoC** — în loc ca o clasă să își creeze singură dependențele, containerul Spring se ocupă de crearea și injectarea acestora."
+  },
+  {
+    "id": "spring-2",
+    "text": "Ce module din Spring ai folosit?",
+    "category": "spring",
+    "difficulty": "easy",
+    "tags": ["spring"],
+    "answerMd": "| Modul | Scop |\n|---|---|\n| Spring Core | IoC și Dependency Injection |\n| Spring Context | ApplicationContext și bean-uri |\n| Spring MVC | Aplicații web și REST API |\n| Spring Data JPA | Acces simplificat la baze de date prin JPA |\n| Spring Security | Autentificare și autorizare |\n| Spring AOP | Programare orientată pe aspecte |\n| Spring Test | Testarea aplicațiilor Spring |\n| Spring Boot | Configurare automată, simplificare |\n\nUn absolvent poate fi lucrat doar cu Spring Boot, Spring Web și Spring Data JPA — nu e obligatorie experiența cu toate modulele."
+  },
+  {
+    "id": "spring-3",
+    "text": "Care este diferența dintre Spring și Spring Boot?",
+    "category": "spring",
+    "difficulty": "easy",
+    "tags": ["spring", "spring-boot"],
+    "answerMd": "Spring e framework-ul de bază; Spring Boot e o extensie care simplifică configurarea și dezvoltarea.\n\nSpring Boot oferă: **auto-configuration**, **starter dependencies**, **embedded servers** (ex. Tomcat), **production-ready features** (prin Actuator — health checks, metrics).\n\nCu `spring-boot-starter-web` putem crea o aplicație web fără a configura manual Spring MVC.",
+    "interviewerNote": "Să înțeleagă că Spring Boot nu înlocuiește Spring, ci simplifică utilizarea acestuia."
+  },
+  {
+    "id": "spring-4",
+    "text": "Cum definim un bean în Spring?",
+    "category": "spring",
+    "difficulty": "medium",
+    "tags": ["spring", "beans"],
+    "answerMd": "**1. Adnotări stereotype:**\n```java\n@Component\npublic class UserService {}\n```\n`@Service`, `@Repository`, `@Controller`, `@RestController` sunt specializări ale `@Component`.\n\n**2. `@Bean`:**\n```java\n@Configuration\npublic class AppConfig {\n  @Bean\n  public UserService userService() { return new UserService(); }\n}\n```\n`@Bean` se pune pe o metodă dintr-o clasă de configurare; obiectul returnat e înregistrat în containerul Spring."
+  },
+  {
+    "id": "spring-5",
+    "text": "Ce face adnotarea @Autowired? Cum se numește conceptul? În câte moduri se poate realiza Dependency Injection în Spring?",
+    "category": "spring",
+    "difficulty": "medium",
+    "tags": ["spring", "dependency-injection"],
+    "answerMd": "`@Autowired` injectează automat dependențele (Dependency Injection, implementarea Inversion of Control). Trei moduri principale:\n\n**1. Constructor Injection** (recomandat — permite `final`, facilitează testarea):\n```java\n@Service\npublic class UserService {\n  private final UserRepository repository;\n  public UserService(UserRepository repository) { this.repository = repository; }\n}\n```\nCu un singur constructor, `@Autowired` nu mai e obligatoriu în Spring modern.\n\n**2. Setter Injection** — `@Autowired` pe un setter.\n\n**3. Field Injection** — `@Autowired` direct pe câmp; posibil, dar nerecomandat (îngreunează testarea, nu permite `final`)."
+  },
+  {
+    "id": "spring-6",
+    "text": "Ce scope-uri pot avea bean-urile? Care este scope-ul default?",
+    "category": "spring",
+    "difficulty": "medium",
+    "tags": ["spring", "beans"],
+    "answerMd": "| Scope | Descriere |\n|---|---|\n| `singleton` | O singură instanță per bean definition |\n| `prototype` | O instanță nouă la fiecare solicitare |\n| `request` | O instanță per HTTP request |\n| `session` | O instanță per HTTP session |\n| `application` | O instanță per ServletContext |\n| `websocket` | O instanță per WebSocket session |\n\nScope-ul implicit este **`singleton`**.\n\n```java\n@Component\n@Scope(\"prototype\")\npublic class UserService {}\n```",
+    "interviewerNote": "Să știe că singleton e implicit și să înțeleagă diferența singleton/prototype."
+  },
+  {
+    "id": "sql-1",
+    "text": "Ce este un Primary Key? Dar un Foreign Key? Ce proprietăți au?",
+    "category": "sql",
+    "difficulty": "easy",
+    "tags": ["sql", "keys"],
+    "answerMd": "**Primary Key** identifică unic fiecare înregistrare dintr-un tabel: valori unice, nu acceptă `NULL`, un singur PK per tabel (poate fi compus din mai multe coloane).\n\n```sql\nCREATE TABLE Employee (id INT PRIMARY KEY, name VARCHAR(100));\n```\n\n**Foreign Key** face referire la o cheie primară/unică dintr-un alt tabel, pentru integritate referențială:\n\n```sql\nCREATE TABLE Project (\n  id INT PRIMARY KEY, name VARCHAR(100), employee_id INT,\n  FOREIGN KEY (employee_id) REFERENCES Employee(id)\n);\n```\n\nUn FK poate avea duplicate, poate accepta `NULL`, și poate avea `ON DELETE CASCADE/SET NULL/RESTRICT`."
+  },
+  {
+    "id": "sql-2",
+    "text": "Câte tipuri de JOIN există?",
+    "category": "sql",
+    "difficulty": "medium",
+    "tags": ["sql", "join"],
+    "answerMd": "1. **INNER JOIN** — doar înregistrările cu corespondent în ambele tabele.\n2. **LEFT JOIN** — toate din stânga + corespondentele din dreapta (NULL dacă nu există).\n3. **RIGHT JOIN** — toate din dreapta + corespondentele din stânga.\n4. **FULL OUTER JOIN** — toate înregistrările din ambele tabele.\n5. **CROSS JOIN** — produsul cartezian.\n6. **SELF JOIN** — un tabel asociat cu el însuși (ex: relația angajat-manager).\n\n```sql\nSELECT * FROM Employee e INNER JOIN Department d ON e.department_id = d.id;\n```",
+    "interviewerNote": "REST nu e protocol, e stil arhitectural — analogie utilă și aici pentru JOIN-uri standard SQL."
+  },
+  {
+    "id": "sql-3",
+    "text": "Cum ai modela o relație many-to-many (angajat – lucrează – proiect)?",
+    "category": "sql",
+    "difficulty": "medium",
+    "tags": ["sql", "modeling"],
+    "answerMd": "Se folosește un tabel intermediar. Trei tabele: `EMPLOYEE(id, name)`, `PROJECT(id, name)`, `EMPLOYEE_PROJECT(employee_id, project_id)`.\n\n```sql\nCREATE TABLE Employee_Project (\n  employee_id INT,\n  project_id INT,\n  PRIMARY KEY (employee_id, project_id),\n  FOREIGN KEY (employee_id) REFERENCES Employee(id),\n  FOREIGN KEY (project_id) REFERENCES Project(id)\n);\n```\n\nTabelul intermediar conține două Foreign Keys, care formează de regulă un Composite Primary Key. Dacă relația are atribute proprii (`start_date`, `role`, `allocation_percentage`), se adaugă acolo."
+  },
+  {
+    "id": "sql-4",
+    "text": "Cum ai scrie un query care selectează toate proiectele angajatului cu numele John?",
+    "category": "sql",
+    "difficulty": "medium",
+    "tags": ["sql", "join"],
+    "answerMd": "```sql\nSELECT p.*\nFROM Project p\nINNER JOIN Employee_Project ep ON p.id = ep.project_id\nINNER JOIN Employee e ON e.id = ep.employee_id\nWHERE e.name = 'John';\n```\n\nObservație: dacă există mai mulți angajați numiți John, query-ul returnează proiectele tuturor — în practică e mai sigur să filtrăm după ID-ul angajatului."
+  },
+  {
+    "id": "sql-5",
+    "text": "Cum ai scrie un query care determină numărul proiectelor pentru fiecare categorie?",
+    "category": "sql",
+    "difficulty": "medium",
+    "tags": ["sql", "group-by"],
+    "answerMd": "Presupunem `Project(id, name, category_id)` și `Category(id, name)`:\n\n```sql\nSELECT c.name, COUNT(p.id) AS project_count\nFROM Category c\nLEFT JOIN Project p ON c.id = p.category_id\nGROUP BY c.id, c.name;\n```\n\n`LEFT JOIN` include și categoriile fără proiecte (`COUNT(p.id)` = 0). Cu `INNER JOIN`, categoriile fără proiecte nu ar apărea.",
+    "interviewerNote": "Primary Key, Foreign Key, JOIN, relațiile dintre tabele și GROUP BY sunt concepte esențiale pentru un developer backend."
+  },
+  {
+    "id": "jpa-1",
+    "text": "Ai folosit vreodată un ORM tool? Ai lucrat cu JPA/Hibernate?",
+    "category": "jpa-hibernate",
+    "difficulty": "easy",
+    "tags": ["jpa", "hibernate", "orm"],
+    "answerMd": "ORM (Object-Relational Mapping) mapează obiectele dintr-o aplicație OOP la tabelele unei baze de date relaționale. Avantaje: mai puțin SQL manual, manipulare prin obiecte Java, relații simplificate, mecanisme pentru tranzacții și persistență.\n\n**JPA vs Hibernate:** JPA (Jakarta Persistence) e o specificație; Hibernate e o implementare populară a acesteia (altă implementare: EclipseLink). În loc de un `INSERT` manual, folosim `EntityManager.persist()`."
+  },
+  {
+    "id": "jpa-2",
+    "text": "Ce este o entitate? Ce adnotări trebuie puse pe o clasă ca să fie considerată o entitate?",
+    "category": "jpa-hibernate",
+    "difficulty": "medium",
+    "tags": ["jpa", "hibernate", "entities"],
+    "answerMd": "O entitate e o clasă Java mapată la un tabel. Trebuie să aibă: `@Entity`, un Primary Key definit cu `@Id`, un constructor fără argumente `public`/`protected`; clasa nu trebuie să fie `final`, iar atributele persistente nu trebuie să fie `final`.\n\n```java\n@Entity\n@Table(name = \"employees\")\npublic class Employee {\n  @Id\n  @GeneratedValue(strategy = GenerationType.IDENTITY)\n  private Long id;\n  @Column(name = \"name\")\n  private String name;\n  private String email;\n  public Employee() {}\n}\n```\n\nAlte adnotări importante pentru relații: `@OneToOne`, `@OneToMany`, `@ManyToOne`, `@ManyToMany`, `@JoinColumn`."
+  },
+  {
+    "id": "rest-1",
+    "text": "Care este diferența dintre REST și SOAP? Cu care dintre ele ai lucrat?",
+    "category": "rest-api",
+    "difficulty": "medium",
+    "tags": ["rest", "soap", "http"],
+    "answerMd": "**REST** — stil arhitectural, folosește frecvent HTTP și JSON, metode GET/POST/PUT/PATCH/DELETE, simplu de integrat.\n\n**SOAP** — protocol de comunicare, mesaje XML cu structură standardizată, format strict pentru request/response, suportă extensii pentru securitate și tranzacții.\n\n| REST | SOAP |\n|---|---|\n| Stil arhitectural | Protocol |\n| Frecvent JSON | XML |\n| Mai flexibil | Mai strict/standardizat |\n| API-uri web moderne | Sisteme enterprise/legacy |",
+    "interviewerNote": "Să înțeleagă că REST nu e protocol, ci stil arhitectural, iar SOAP e protocol."
+  },
+  {
+    "id": "rest-2",
+    "text": "Ce exemple de response codes îmi poți da pentru protocolul HTTP?",
+    "category": "rest-api",
+    "difficulty": "easy",
+    "tags": ["http", "status-codes"],
+    "answerMd": "Clase: 1xx Informational, 2xx Success, 3xx Redirection, 4xx Client Error, 5xx Server Error.\n\n| Cod | Semnificație |\n|---|---|\n| 200 OK | Succes |\n| 201 Created | Resursă creată |\n| 204 No Content | Succes, fără body |\n| 301/302 | Redirecționare permanentă/temporară |\n| 400 Bad Request | Request invalid |\n| 401 Unauthorized | Autentificare necesară/eșuată |\n| 403 Forbidden | Acces interzis |\n| 404 Not Found | Resursa nu a fost găsită |\n| 409 Conflict | Conflict cu starea curentă |\n| 500 Internal Server Error | Eroare internă pe server |\n| 503 Service Unavailable | Serviciu indisponibil temporar |\n\n`401` = lipsa unei autentificări valide; `403` = accesul e refuzat, chiar dacă identitatea e cunoscută."
+  },
+  {
+    "id": "test-1",
+    "text": "Ai scris teste unitare? Ce framework-uri de testare cunoști – JUnit, Mockito?",
+    "category": "testing",
+    "difficulty": "medium",
+    "tags": ["junit", "mockito", "testing"],
+    "answerMd": "Unit testing înseamnă testarea unei unități mici de cod (metodă/clasă) izolat de celelalte componente.\n\n**JUnit** — framework pentru scrierea/rularea testelor:\n```java\n@Test\nvoid shouldAddTwoNumbers() {\n  assertEquals(5, new Calculator().add(2, 3));\n}\n```\n\n**Mockito** — creează mock-uri (obiecte simulate) pentru dependențe:\n```java\n@ExtendWith(MockitoExtension.class)\nclass UserServiceTest {\n  @Mock private UserRepository repository;\n  @InjectMocks private UserService userService;\n  @Test void shouldFindUser() {\n    when(repository.findById(1L)).thenReturn(Optional.of(new User()));\n    assertNotNull(userService.findUser(1L));\n    verify(repository).findById(1L);\n  }\n}\n```\n\nUn test unitar bun e: independent, repetabil, predictibil, rapid, ușor de înțeles.",
+    "interviewerNote": "Diferența dintre testarea unei clase izolate și testarea integrată cu baza de date/alte sisteme."
+  },
+  {
+    "id": "tools-1",
+    "text": "Ai lucrat cu Git, SonarQube, Jira sau alte tool-uri?",
+    "category": "tools",
+    "difficulty": "easy",
+    "tags": ["git", "sonarqube", "jira"],
+    "answerMd": "**Git** — version control distribuit: `git clone/status/add/commit/push/pull/fetch/branch/merge`. Noțiuni: repository, commit, branch, merge, pull request, conflict resolution.\n\n**SonarQube** — analiză statică a codului: bugs, code smells, vulnerabilities, duplicări, maintainability.\n\n**Jira** — project management și issue tracking (Agile): user stories, tasks, bugs, sprinturi, backlog, workflow-uri.",
+    "interviewerNote": "Un candidat care explică branch, commit și Pull Request are deja o bază bună de colaborare."
+  },
+  {
+    "id": "cloud-1",
+    "text": "Ai avut vreo interacțiune cu tehnologiile de Cloud? Docker, Kubernetes, Helm?",
+    "category": "cloud-docker",
+    "difficulty": "easy",
+    "tags": ["cloud", "docker", "kubernetes", "helm"],
+    "answerMd": "Cloud Computing = furnizarea de resurse IT (compute, storage, networking, baze de date etc.) prin internet (AWS, Azure, GCP, IBM Cloud).\n\n**Docker** — platformă pentru construirea/rularea containerelor.\n**Kubernetes** — orchestrare a containerelor: deployment, scaling, load balancing.\n**Helm** — package manager pentru Kubernetes (Helm Charts).\n**OpenShift** — platformă enterprise de Kubernetes cu funcționalități suplimentare."
+  },
+  {
+    "id": "cloud-2",
+    "text": "Ce este un container?",
+    "category": "cloud-docker",
+    "difficulty": "easy",
+    "tags": ["docker", "containers"],
+    "answerMd": "Un container e o unitate standardizată de software care împachetează o aplicație cu dependențele necesare. Containerele sunt izolate, partajează kernel-ul host-ului, sunt lightweight și rulează consistent în medii diferite.\n\n| Container | Virtual Machine |\n|---|---|\n| Partajează kernel-ul host | Are propriul OS guest |\n| Lightweight | Consumă mai multe resurse |\n| Pornire rapidă | Pornire mai lentă |"
+  },
+  {
+    "id": "cloud-3",
+    "text": "Care este instrucțiunea cu care începe un Dockerfile? Ce specifică instrucțiunea FROM?",
+    "category": "cloud-docker",
+    "difficulty": "medium",
+    "tags": ["docker", "dockerfile"],
+    "answerMd": "Un Dockerfile începe, de regulă, cu `FROM`, care specifică imaginea de bază.\n\n```dockerfile\nFROM eclipse-temurin:17-jdk\nWORKDIR /app\nCOPY target/application.jar app.jar\nEXPOSE 8080\nENTRYPOINT [\"java\", \"-jar\", \"app.jar\"]\n```\n\n| Instrucțiune | Rol |\n|---|---|\n| `FROM` | Imaginea de bază |\n| `WORKDIR` | Directorul de lucru |\n| `COPY` | Copiază fișiere |\n| `RUN` | Execută comenzi la build time |\n| `EXPOSE` | Documentează portul |\n| `CMD` | Comanda implicită la pornire |\n| `ENTRYPOINT` | Executabilul principal |\n\n`EXPOSE` nu publică efectiv portul pe host — pentru asta: `docker run -p 8080:8080`."
+  },
+  {
+    "id": "ang-1",
+    "text": "Cu ce tehnologii de UI ai lucrat? Cum ai defini în CSS culoarea textului, dimensiunea fontului și lățimea unui element HTML?",
+    "category": "angular",
+    "difficulty": "easy",
+    "tags": ["css", "angular"],
+    "answerMd": "Folosind proprietățile `color`, `font-size` și `width`:\n\n```css\n.my-element {\n  color: blue;\n  font-size: 18px;\n  width: 300px;\n}\n```\n\n- `color: blue` – culoarea textului.\n- `font-size: 18px` – dimensiunea fontului.\n- `width: 300px` – lățimea elementului."
+  },
+  {
+    "id": "ang-2",
+    "text": "Ce este o componentă în Angular și care sunt principalele sale elemente?",
+    "category": "angular",
+    "difficulty": "easy",
+    "tags": ["angular", "components"],
+    "answerMd": "Componenta e o unitate de construcție principală în Angular; controlează o anumită zonă a UI. Conține de obicei: clasa TypeScript (logică și date), template HTML (structură), CSS/SCSS (stiluri), decoratorul `@Component` (metadate pentru Angular).\n\n```ts\n@Component({\n  selector: 'app-user',\n  template: `<h1>{{ title }}</h1><p>Welcome!</p>`,\n  styles: ['h1 { color: blue; }']\n})\nexport class UserComponent { title = 'User Page'; }\n```\n\nSe folosește în alt template prin selector: `<app-user></app-user>`.",
+    "interviewerNote": "Să știe rolul selectorului, template-ului și clasei TypeScript."
+  },
+  {
+    "id": "ang-3",
+    "text": "Ce este Data Binding în Angular? Ce tipuri de Data Binding cunoști?",
+    "category": "angular",
+    "difficulty": "medium",
+    "tags": ["angular", "data-binding"],
+    "answerMd": "Data Binding sincronizează datele dintre componentă și template. Patru tipuri:\n\n1. **Interpolation** — `<p>{{ username }}</p>`\n2. **Property Binding** — `<img [src]=\"imageUrl\">`\n3. **Event Binding** — `<button (click)=\"sayHello()\">Click me</button>`\n4. **Two-way Data Binding** — `<input [(ngModel)]=\"username\">` (necesită `FormsModule`)",
+    "interviewerNote": "Să cunoască diferențele și direcția fluxului de date pentru fiecare."
+  },
+  {
+    "id": "ang-4",
+    "text": "Ce sunt directivele în Angular? Ce tipuri de directive cunoști?",
+    "category": "angular",
+    "difficulty": "medium",
+    "tags": ["angular", "directives"],
+    "answerMd": "Directivele modifică comportamentul sau aspectul elementelor HTML. Trei categorii:\n\n1. **Component Directives** — componentele Angular sunt directive cu template.\n2. **Structural Directives** — modifică DOM-ul (`*ngIf`, `*ngFor`, sau sintaxa modernă `@if`/`@for`).\n```html\n<div *ngIf=\"isLoggedIn\">Welcome!</div>\n<li *ngFor=\"let user of users\">{{ user.name }}</li>\n```\n3. **Attribute Directives** — modifică aspectul fără a elimina/adăuga elemente (`[ngClass]`, `[ngStyle]`).",
+    "interviewerNote": "Să distingă directivele care modifică structura DOM de cele care modifică doar aspectul."
+  },
+  {
+    "id": "ang-5",
+    "text": "Ce sunt serviciile (Services) în Angular și la ce se folosesc?",
+    "category": "angular",
+    "difficulty": "easy",
+    "tags": ["angular", "services"],
+    "answerMd": "Serviciile sunt clase TypeScript pentru logica reutilizabilă: comunicarea cu backend-ul, gestionarea datelor, logica de business, partajarea informațiilor între componente.\n\n```ts\n@Injectable({ providedIn: 'root' })\nexport class UserService {\n  getUsers() { return ['John', 'Mary', 'Alex']; }\n}\n```\n\n`providedIn: 'root'` înseamnă că serviciul e disponibil în toată aplicația.",
+    "interviewerNote": "Să înțeleagă separarea responsabilităților și reutilizarea codului."
+  },
+  {
+    "id": "ang-6",
+    "text": "Cum comunică două componente Angular între ele?",
+    "category": "angular",
+    "difficulty": "medium",
+    "tags": ["angular", "components"],
+    "answerMd": "1. **Părinte → copil — `@Input`**\n```ts\nexport class UserComponent { @Input() name = ''; }\n```\n```html\n<app-user [name]=\"'John'\"></app-user>\n```\n\n2. **Copil → părinte — `@Output` + `EventEmitter`**\n```ts\n@Output() messageEvent = new EventEmitter<string>();\nsendData() { this.messageEvent.emit('Hello Parent'); }\n```\n```html\n<app-child (messageEvent)=\"receiveMessage($event)\"></app-child>\n```\n\n3. **Fără relație directă** — un serviciu comun (shared service), eventual cu RxJS Observables sau Signals."
+  },
+  {
+    "id": "ang-7",
+    "text": "Cum realizează Angular comunicarea cu un backend prin intermediul REST API-urilor?",
+    "category": "angular",
+    "difficulty": "medium",
+    "tags": ["angular", "httpclient", "rest"],
+    "answerMd": "Prin `HttpClient`: GET (citire), POST (creare), PUT/PATCH (actualizare), DELETE (ștergere).\n\n```ts\n@Injectable({ providedIn: 'root' })\nexport class UserService {\n  private apiUrl = 'http://localhost:8080/api/users';\n  constructor(private http: HttpClient) {}\n  getUsers(): Observable<any[]> { return this.http.get<any[]>(this.apiUrl); }\n  createUser(user: any): Observable<any> { return this.http.post(this.apiUrl, user); }\n}\n```\n\nNecesită `provideHttpClient()` (aplicații moderne) sau `HttpClientModule`. Tratarea erorilor — `catchError` din RxJS:\n```ts\ngetUsers() {\n  return this.http.get<any[]>(this.apiUrl).pipe(\n    catchError(error => { console.error(error); return throwError(() => error); })\n  );\n}\n```"
+  },
+  {
+    "id": "ai-1",
+    "text": "Ce instrumente GenAI și Agentic AI ai utilizat? Ai lucrat cu coding agents precum IBM Bob?",
+    "category": "ai-python",
+    "difficulty": "easy",
+    "tags": ["genai", "agentic-ai"],
+    "answerMd": "**GenAI** — tehnologii AI capabile să genereze conținut nou (text, cod, imagini). Exemple: ChatGPT, GitHub Copilot, IBM Bob, Claude, Google Gemini, Cursor.\n\nUn **AI Coding Assistant** asistă la generarea de cod, explicarea codului, identificarea/corectarea bug-urilor, generarea testelor, refactoring, documentare.\n\n**Agentic AI** — sisteme care execută autonom/semi-autonom o succesiune de acțiuni pentru un obiectiv: primește obiectiv → analizează → împarte în pași → folosește instrumente externe → execută → verifică rezultatul.\n\n**IBM Bob** — AI coding agent pentru întregul proces de dezvoltare (nu doar fragmente de cod): înțelege codebase-ul, implementează, debug, testează.",
+    "interviewerNote": "Important: cum verifică un candidat codul generat de AI, de ce nu trebuie acceptat automat, ce riscuri există (securitate, date confidențiale). Întrebare bonus: dacă o implementare Java generată de AI compilează dar nu funcționează corect în anumite scenarii, cum identifici și corectezi problema? (Răspuns bun: code review, teste unitare, debugging, verificarea cerințelor funcționale.)"
+  },
+  {
+    "id": "ai-2",
+    "text": "Ce experiență ai cu Python? Cum ai crea o listă cu pătratele numerelor pare dintr-o listă de numere?",
+    "category": "ai-python",
+    "difficulty": "medium",
+    "tags": ["python", "list-comprehension"],
+    "answerMd": "Python e un limbaj high-level, interpretat, cu sintaxă simplă: backend, automatizare/scripting, Data Science, ML, AI, dezvoltare de API-uri. Dynamic typing, OOP, ecosistem bogat de biblioteci.\n\n```python\nclass User:\n    def __init__(self, name, age):\n        self.name = name\n        self.age = age\n    def introduce(self):\n        return f\"My name is {self.name}\"\n```\n\n**Pătratele numerelor pare:**\n```python\nnumbers = [1, 2, 3, 4, 5, 6]\nresult = [x ** 2 for x in numbers if x % 2 == 0]\nprint(result)  # [4, 16, 36]\n```",
+    "interviewerNote": "Verifică înțelegerea list comprehensions, condițiilor și operațiilor pe colecții."
+  },
+  {
+    "id": "clean-1",
+    "text": "Cum arată din punctul tău de vedere un Clean Code? Ce principii și reguli aplici?",
+    "category": "clean-code-solid",
+    "difficulty": "medium",
+    "tags": ["clean-code", "best-practices"],
+    "answerMd": "Clean Code = cod ușor de citit, înțeles, testat, modificat și întreținut:\n\n1. **Readability** 2. **Simplicity** 3. **Meaningful Names** 4. **Single Responsibility** 5. **Reusability** 6. **Testability** 7. **Maintainability** 8. **Proper Error Handling**\n\n```java\n// mai puțin lizibil\npublic double calc(double a, double b, int t) {\n  if (t == 1) return a + b;\n  if (t == 2) return a - b;\n  return 0;\n}\n// mai clar\npublic double calculateTotal(double price, double tax) {\n  return price + tax;\n}\n```\n\nAlte principii: **DRY** (Don't Repeat Yourself), **KISS** (Keep It Simple, Stupid), **YAGNI** (You Aren't Gonna Need It).",
+    "interviewerNote": "Clean Code nu înseamnă doar indentare și denumiri frumoase, ci și organizarea responsabilităților și reducerea complexității."
+  },
+  {
+    "id": "clean-2",
+    "text": "Ce este SOLID? Care sunt principiile sale?",
+    "category": "clean-code-solid",
+    "difficulty": "hard",
+    "tags": ["solid", "design-principles"],
+    "answerMd": "SOLID = 5 principii de design OOP pentru aplicații ușor de extins, testat și întreținut.\n\n**S — Single Responsibility** — o clasă, o singură responsabilitate/motiv de schimbare.\n\n**O — Open/Closed** — deschise pentru extensie, închise pentru modificare (ex: o nouă implementare `PaymentMethod` fără a schimba logica existentă).\n\n**L — Liskov Substitution** — obiectele clasei copil trebuie să poată înlocui obiectele clasei părinte fără a afecta corectitudinea.\n\n**I — Interface Segregation** — interfețe mici și specifice, nu una mare care obligă implementarea unor metode nefolosite.\n\n**D — Dependency Inversion** — modulele de nivel înalt depind de abstracții, nu de implementări concrete:\n\n```java\ninterface NotificationService { void send(String message); }\nclass EmailNotificationService implements NotificationService {\n  public void send(String message) { System.out.println(\"Email: \" + message); }\n}\nclass UserService {\n  private final NotificationService notificationService;\n  UserService(NotificationService notificationService) { this.notificationService = notificationService; }\n  void registerUser() { notificationService.send(\"User registered\"); }\n}\n```\n\nAvantaj: putem înlocui implementarea de email cu SMS/push fără a modifica `UserService`.",
+    "interviewerNote": "Un candidat bun explică cel puțin câteva principii SOLID cu un exemplu practic, fără a reproduce definiții academice cuvânt cu cuvânt."
+  }
+]
