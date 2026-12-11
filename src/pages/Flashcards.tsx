@@ -115,7 +115,7 @@ export function Flashcards() {
 
             {!revealed ? (
               <PrimaryButton onClick={() => setRevealed(true)} autoFocus>
-                Arată răspunsul (Space)
+                Arată răspunsul <span className="hidden sm:inline">(Space)</span>
               </PrimaryButton>
             ) : (
               <div className="flex flex-col gap-4">
@@ -133,7 +133,7 @@ export function Flashcards() {
                       onClick={() => handleRate(b.rating)}
                       className={`focus-ring rounded-full px-4 py-2 text-sm font-semibold text-white ${b.style}`}
                     >
-                      {b.label} ({b.key})
+                      {b.label} <span className="hidden sm:inline">({b.key})</span>
                     </button>
                   ))}
                 </div>
@@ -141,7 +141,8 @@ export function Flashcards() {
             )}
           </Card>
           <p className="mt-2 text-xs text-mint-600 dark:text-mint-400">
-            {queue.length} rămase în coadă · Space = arată răspuns, 1-4 = notează, N = următoarea
+            {queue.length} rămase în coadă
+            <span className="hidden sm:inline"> · Space = arată răspuns, 1-4 = notează, N = următoarea</span>
           </p>
         </div>
       )}
