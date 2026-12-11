@@ -4,6 +4,8 @@
 
 :root {
   color-scheme: light;
+  --bg-pattern-light: url('/pattern-ai.svg');
+  --bg-pattern-dark: url('/pattern-ai-dark.svg');
 }
 
 html.dark {
@@ -11,7 +13,7 @@ html.dark {
 }
 
 body {
-  background-image: url('/pattern-ai.svg');
+  background-image: var(--bg-pattern-light);
   background-repeat: repeat;
   background-size: 320px 320px;
   background-attachment: fixed;
@@ -19,7 +21,7 @@ body {
 }
 
 html.dark body {
-  background-image: url('/pattern-ai-dark.svg');
+  background-image: var(--bg-pattern-dark);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -3,6 +3,15 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 
+document.documentElement.style.setProperty(
+  '--bg-pattern-light',
+  `url('${import.meta.env.BASE_URL}pattern-ai.svg')`,
+);
+document.documentElement.style.setProperty(
+  '--bg-pattern-dark',
+  `url('${import.meta.env.BASE_URL}pattern-ai-dark.svg')`,
+);
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />
