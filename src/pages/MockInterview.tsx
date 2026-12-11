@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, useAllQuestions } from '../store/useAppStore';
 import { buildSession, recordAnswer, summarize, type MockSessionState } from '../lib/mockSession';
 import type { Rating } from '../lib/scheduler';
 import { CATEGORIES, CATEGORY_LABELS, type Category } from '../data/types';
@@ -12,7 +12,7 @@ import { useAssistantUi } from '../store/useAssistantUi';
 const COUNT_OPTIONS = [5, 10, 20] as const;
 
 export function MockInterview() {
-  const allQuestions = useAppStore((s) => s.allQuestions)();
+  const allQuestions = useAllQuestions();
   const rate = useAppStore((s) => s.rate);
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
@@ -107,7 +107,10 @@ export function MockInterview() {
               step={15}
               className="focus-ring rounded-lg border border-mint-300 bg-white px-2 py-2 dark:border-mint-700 dark:bg-mint-950"
               value={settings.mockTimerSeconds}
-              onChange={(e) => updateSettings({ mockTimerSeconds: Number(e.target.value) })}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                if (Number.isFinite(n)) updateSettings({ mockTimerSeconds: Math.max(15, n) });
+              }}
             />
           </label>
           <PrimaryButton onClick={start}>Începe interviul</PrimaryButton>

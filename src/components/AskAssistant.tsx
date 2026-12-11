@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAppStore } from '../store/useAppStore';
+import { useAllQuestions } from '../store/useAppStore';
 import { searchQuestions, normalizeText, type SearchHit } from '../lib/assistantSearch';
 import { FAQS, type FaqEntry } from '../lib/assistantFaq';
 import { CategoryBadge, DifficultyBadge } from './Shared';
@@ -9,12 +9,37 @@ import type { Question } from '../data/types';
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s);
 
-function pickChips(allQuestions: Question[]): string[] {
-  const picks = [...allQuestions].sort(() => Math.random() - 0.5).slice(0, 2);
+/** Like `cut`, but never leaves an unterminated ``` code fence in the result. */
+function cutMarkdown(s: string, n: number): string {
+  if (s.length <= n) return s;
+  let truncated = s.slice(0, n).replace(/\s+\S*$/, '');
+  const fenceCount = (truncated.match(/```/g) ?? []).length;
+  if (fenceCount % 2 === 1) {
+    truncated = truncated.slice(0, truncated.lastIndexOf('```'));
+  }
+  return truncated.trimEnd() + '…';
+}
+
+function shuffled<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+interface Chip {
+  key: string;
+  label: string;
+}
+
+function pickChips(allQuestions: Question[]): Chip[] {
+  const picks = shuffled(allQuestions).slice(0, 2);
   return [
-    ...picks.map((q) => cut(q.text, 60)),
-    'Cum învăț cu aplicația?',
-    'Cum văd ce am învățat?',
+    ...picks.map((q) => ({ key: q.id, label: cut(q.text, 60) })),
+    { key: 'faq-learn', label: 'Cum învăț cu aplicația?' },
+    { key: 'faq-progress', label: 'Cum văd ce am învățat?' },
   ];
 }
 
@@ -24,7 +49,7 @@ interface Props {
 }
 
 export function AskAssistant({ open, onClose }: Props) {
-  const allQuestions = useAppStore((s) => s.allQuestions)();
+  const allQuestions = useAllQuestions();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [faq, setFaq] = useState<FaqEntry | null>(null);
@@ -108,12 +133,12 @@ export function AskAssistant({ open, onClose }: Props) {
         <div className="flex flex-wrap gap-2">
           {chips.map((c) => (
             <button
-              key={c}
+              key={c.key}
               type="button"
-              onClick={() => ask(c)}
+              onClick={() => ask(c.label)}
               className="focus-ring rounded-full border border-mint-300 bg-mint-50 px-3 py-1 text-xs text-mint-800 hover:bg-mint-100 dark:border-mint-700 dark:bg-mint-900 dark:text-mint-100 dark:hover:bg-mint-800"
             >
-              {c}
+              {c.label}
             </button>
           ))}
         </div>
@@ -172,7 +197,7 @@ export function AskAssistant({ open, onClose }: Props) {
               </div>
               <p className="font-semibold">{topHit.question.text}</p>
               <div className="mt-1 text-sm">
-                <MarkdownAnswer markdown={cut(topHit.question.answerMd, 320)} />
+                <MarkdownAnswer markdown={cutMarkdown(topHit.question.answerMd, 320)} />
               </div>
               <button
                 type="button"

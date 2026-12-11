@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, useAllQuestions } from '../store/useAppStore';
 import { isDue, type Rating } from '../lib/scheduler';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { CategoryBadge, DifficultyBadge, Card, EmptyState, PrimaryButton } from '../components/Shared';
@@ -18,14 +18,16 @@ const RATING_BUTTONS: { rating: Rating; label: string; key: string; style: strin
 ];
 
 export function Flashcards() {
-  const allQuestions = useAppStore((s) => s.allQuestions)();
+  const allQuestions = useAllQuestions();
   const progressOf = useAppStore((s) => s.progressOf);
   const rate = useAppStore((s) => s.rate);
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [revealed, setRevealed] = useState(false);
   const [mood, setMood] = useState<RobotMood>('ok');
+  const [moodKey, setMoodKey] = useState(0);
   const cardRef = useRef<HTMLDivElement>(null);
   const openAssistant = useAssistantUi((s) => s.openAssistant);
+  const assistantOpen = useAssistantUi((s) => s.open);
 
   const queue = useMemo(() => {
     const now = new Date();
@@ -40,11 +42,13 @@ export function Flashcards() {
     if (!current) return;
     rate(current.id, rating, 'flashcard');
     setMood(rating === 'again' ? 'worry' : rating === 'easy' ? 'happy' : 'ok');
+    setMoodKey((k) => k + 1);
     setRevealed(false);
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (assistantOpen) return;
       if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
       if (e.code === 'Space') {
         e.preventDefault();
@@ -58,7 +62,7 @@ export function Flashcards() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revealed, current]);
+  }, [revealed, current, assistantOpen]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -100,6 +104,7 @@ export function Flashcards() {
               <RobotMascot
                 size={64}
                 mood={mood}
+                moodKey={moodKey}
                 lookAtRef={cardRef}
                 glanceKey={current.id}
                 onClick={openAssistant}

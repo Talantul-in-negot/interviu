@@ -17,6 +17,7 @@ interface Bot {
   hop: (t: number) => void;
   wave: (t: number) => void;
   tick: (t: number) => void;
+  dispose: () => void;
 }
 
 function makeBot(width: number, height: number): Bot | null {
@@ -166,6 +167,17 @@ function makeBot(width: number, height: number): Bot | null {
       tipMat.emissiveIntensity = 0.6 + 0.4 * Math.sin(t * 3.5);
       renderer.render(scene, camera);
     },
+    dispose() {
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => m.dispose());
+        }
+      });
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
   };
   return self;
 }
@@ -227,6 +239,8 @@ export interface RobotMascotProps {
   className?: string;
   /** Makes the mascot clickable (and focusable), e.g. to open the assistant. */
   onClick?: () => void;
+  /** Pass a changing value (e.g. a counter) so repeating the same `mood` still re-triggers the hop/cheer animation. */
+  moodKey?: unknown;
 }
 
 export function RobotMascot({
@@ -236,6 +250,7 @@ export function RobotMascot({
   glanceKey,
   className,
   onClick,
+  moodKey,
 }: RobotMascotProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const botRef = useRef<Bot | null>(null);
@@ -287,16 +302,17 @@ export function RobotMascot({
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('mousemove', onMouseMove);
+      bot.dispose();
     };
   }, [size]);
 
   useEffect(() => {
     botRef.current?.setMood(mood);
     if (mood === 'ok') return;
-    botRef.current?.hop(performance.now() / 1000);
+    botRef.current?.hop(clockRef.current());
     const revert = setTimeout(() => botRef.current?.setMood('ok'), 2600);
     return () => clearTimeout(revert);
-  }, [mood]);
+  }, [mood, moodKey]);
 
   useEffect(() => {
     const el = lookAtRef?.current;
@@ -311,16 +327,21 @@ export function RobotMascot({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [glanceKey]);
 
+  const handleClick = () => {
+    botRef.current?.wave(clockRef.current());
+    onClick?.();
+  };
+
   const interactiveProps = onClick
     ? {
         role: 'button' as const,
         tabIndex: 0,
         'aria-label': 'Întreabă-mă',
-        onClick,
+        onClick: handleClick,
         onKeyDown: (e: React.KeyboardEvent) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            onClick();
+            handleClick();
           }
         },
       }

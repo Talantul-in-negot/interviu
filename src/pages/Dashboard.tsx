@@ -8,7 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, useAllQuestions } from '../store/useAppStore';
 import { CATEGORY_LABELS, type Category } from '../data/types';
 import { Card, EmptyState } from '../components/Shared';
 
@@ -24,7 +24,7 @@ function lastNDays(n: number): string[] {
 }
 
 export function Dashboard() {
-  const allQuestions = useAppStore((s) => s.allQuestions)();
+  const allQuestions = useAllQuestions();
   const reviewLog = useAppStore((s) => s.reviewLog);
 
   const categoryOf = useMemo(() => new Map(allQuestions.map((q) => [q.id, q.category])), [allQuestions]);

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Question } from '../data/types';
@@ -106,3 +107,13 @@ export const useAppStore = create<AppState>()(
 );
 
 export { SEED as seedQuestions };
+
+/**
+ * Selecting `s.allQuestions` (a stable function reference) and calling it would
+ * never re-render on data changes, since zustand only re-renders when the
+ * *selected* value's reference changes. Select the actual data and recompute.
+ */
+export function useAllQuestions(): Question[] {
+  const customQuestions = useAppStore((s) => s.customQuestions);
+  return useMemo(() => [...SEED, ...customQuestions], [customQuestions]);
+}

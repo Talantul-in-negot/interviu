@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, useAllQuestions } from '../store/useAppStore';
 import { statusOf } from '../lib/scheduler';
 import { Card, PrimaryButton, SecondaryButton } from '../components/Shared';
 import { RobotMascot } from '../components/RobotMascot';
@@ -27,7 +27,7 @@ function computeStreak(reviewLog: { at: string }[]): number {
 }
 
 export function Home() {
-  const allQuestions = useAppStore((s) => s.allQuestions)();
+  const allQuestions = useAllQuestions();
   const progressOf = useAppStore((s) => s.progressOf);
   const reviewLog = useAppStore((s) => s.reviewLog);
   const heroRef = useRef<HTMLDivElement>(null);

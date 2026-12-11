@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, useAllQuestions } from '../store/useAppStore';
 import { filterQuestions, allTags, type QuestionFilters } from '../lib/filter';
 import { statusOf, type CardStatus } from '../lib/scheduler';
 import { CATEGORIES, CATEGORY_LABELS, type Category, type Difficulty } from '../data/types';
@@ -15,7 +15,7 @@ const STATUS_LABEL: Record<CardStatus, string> = {
 };
 
 export function Browse() {
-  const allQuestions = useAppStore((s) => s.allQuestions)();
+  const allQuestions = useAllQuestions();
   const progressOf = useAppStore((s) => s.progressOf);
   const [filters, setFilters] = useState<QuestionFilters>({});
   const [openId, setOpenId] = useState<string | null>(null);
@@ -46,7 +46,7 @@ export function Browse() {
       clearTimeout(clearTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [searchParams]);
 
   return (
     <div className="flex flex-col gap-4">
