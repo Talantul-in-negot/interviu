@@ -4,6 +4,7 @@ import { useAppStore } from '../store/useAppStore';
 import { statusOf } from '../lib/scheduler';
 import { Card, PrimaryButton, SecondaryButton } from '../components/Shared';
 import { RobotMascot } from '../components/RobotMascot';
+import { useAssistantUi } from '../store/useAssistantUi';
 
 function computeStreak(reviewLog: { at: string }[]): number {
   if (reviewLog.length === 0) return 0;
@@ -30,6 +31,7 @@ export function Home() {
   const progressOf = useAppStore((s) => s.progressOf);
   const reviewLog = useAppStore((s) => s.reviewLog);
   const heroRef = useRef<HTMLDivElement>(null);
+  const openAssistant = useAssistantUi((s) => s.openAssistant);
 
   const { due, fresh, mastered } = useMemo(() => {
     const now = new Date();
@@ -50,7 +52,7 @@ export function Home() {
   return (
     <div className="flex flex-col gap-6">
       <div ref={heroRef} className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
-        <RobotMascot size={120} lookAtRef={heroRef} />
+        <RobotMascot size={120} lookAtRef={heroRef} onClick={openAssistant} />
         <div>
           <h1 className="text-2xl font-bold">Pregătește-te pentru interviul tehnic</h1>
           <p className="mt-1 text-mint-700 dark:text-mint-300">

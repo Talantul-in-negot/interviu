@@ -7,6 +7,7 @@ import { CategoryBadge, DifficultyBadge, Card, PrimaryButton, SecondaryButton, E
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { RobotMascot } from '../components/RobotMascot';
 import { AIFeedbackButton } from '../components/AIFeedbackButton';
+import { useAssistantUi } from '../store/useAssistantUi';
 
 const COUNT_OPTIONS = [5, 10, 20] as const;
 
@@ -23,6 +24,7 @@ export function MockInterview() {
   const [secondsLeft, setSecondsLeft] = useState(settings.mockTimerSeconds);
   const [startedAt, setStartedAt] = useState(0);
   const cardRef = useRef<HTMLDivElement>(null);
+  const openAssistant = useAssistantUi((s) => s.openAssistant);
 
   const questionMap = useMemo(() => new Map(allQuestions.map((q) => [q.id, q])), [allQuestions]);
   const current = session && !session.finished ? questionMap.get(session.questionIds[session.currentIndex]) : undefined;
@@ -171,7 +173,7 @@ export function MockInterview() {
             <CategoryBadge category={current.category} />
             <DifficultyBadge difficulty={current.difficulty} />
           </div>
-          <RobotMascot size={64} lookAtRef={cardRef} />
+          <RobotMascot size={64} lookAtRef={cardRef} glanceKey={current.id} onClick={openAssistant} />
         </div>
         <p className="text-lg font-semibold">{current.text}</p>
 

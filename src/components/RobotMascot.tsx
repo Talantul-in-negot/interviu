@@ -35,7 +35,7 @@ function makeBot(width: number, height: number): Bot | null {
   camera.position.set(0, 0.35, 7.2);
   camera.lookAt(0, 0.15, 0);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x5a6a85, 0.9));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x7a96b8, 0.9));
   const key = new THREE.DirectionalLight(0xffffff, 0.9);
   key.position.set(-3, 4, 5);
   scene.add(key);
@@ -51,7 +51,7 @@ function makeBot(width: number, height: number): Bot | null {
   const head = new THREE.Group();
   g.add(head);
 
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), std(0x3f86d8, 0.32, 0.15));
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), std(0x7cc5f7, 0.32, 0.15));
   shell.scale.set(1.08, 0.95, 0.92);
   head.add(shell);
 
@@ -79,12 +79,12 @@ function makeBot(width: number, height: number): Bot | null {
   head.add(mouth);
 
   [-1, 1].forEach((s) => {
-    const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 32), std(0x1c4f8f, 0.35, 0.2));
+    const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 32), std(0x4a9bd9, 0.35, 0.2));
     ear.rotation.z = Math.PI / 2;
     ear.position.set(s * 1.07, 0.02, 0);
     head.add(ear);
   });
-  const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.42, 16), std(0x1c4f8f, 0.4));
+  const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.42, 16), std(0x4a9bd9, 0.4));
   stalk.position.y = 1.08;
   head.add(stalk);
   const tipMat = new THREE.MeshStandardMaterial({
@@ -98,7 +98,7 @@ function makeBot(width: number, height: number): Bot | null {
   head.add(tip);
 
   const arms = [-1, 1].map((s) => {
-    const a = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), std(0x2f6fb8, 0.35, 0.1));
+    const a = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), std(0x5aa8e0, 0.35, 0.1));
     a.scale.set(0.16, 0.24, 0.16);
     a.position.set(s * 1.0, -0.62, 0.15);
     g.add(a);
@@ -183,9 +183,9 @@ export function RobotFallbackSvg({ className }: { className?: string }) {
     >
       <defs>
         <radialGradient id="botBody2d" cx="35%" cy="30%" r="75%">
-          <stop offset="0" stopColor="#7fb3ea" />
-          <stop offset=".55" stopColor="#3f86d8" />
-          <stop offset="1" stopColor="#0f2440" />
+          <stop offset="0" stopColor="#bfe0fb" />
+          <stop offset=".55" stopColor="#7cc5f7" />
+          <stop offset="1" stopColor="#3a85c4" />
         </radialGradient>
         <radialGradient id="botFace2d" cx="40%" cy="30%" r="80%">
           <stop offset="0" stopColor="#ffffff" />
@@ -196,7 +196,7 @@ export function RobotFallbackSvg({ className }: { className?: string }) {
           <stop offset="1" stopColor="#f5b400" />
         </radialGradient>
       </defs>
-      <line x1="32" y1="6" x2="32" y2="15" stroke="#1c4f8f" strokeWidth="3" strokeLinecap="round" />
+      <line x1="32" y1="6" x2="32" y2="15" stroke="#4a9bd9" strokeWidth="3" strokeLinecap="round" />
       <circle cx="32" cy="6" r="4.2" fill="url(#botTip2d)" />
       <rect x="8" y="26" width="5" height="14" rx="2.5" fill="#0f2440" />
       <rect x="51" y="26" width="5" height="14" rx="2.5" fill="#0f2440" />
@@ -213,15 +213,37 @@ export function RobotFallbackSvg({ className }: { className?: string }) {
 export interface RobotMascotProps {
   size?: number;
   mood?: RobotMood;
-  /** When provided, the robot looks toward this element instead of the cursor. */
+  /**
+   * When provided, the robot glances toward this element for ~2.8s (like
+   * helper.js's lookQ) instead of the cursor. Pass `glanceKey` so a new
+   * glance triggers whenever the target's content changes (e.g. a new
+   * question appears); otherwise it only glances once, on mount. Outside a
+   * glance, the robot always tracks the mouse — this is a temporary look,
+   * never a permanent lock, so several robots on the same page keep
+   * following the cursor together.
+   */
   lookAtRef?: React.RefObject<HTMLElement>;
+  glanceKey?: unknown;
   className?: string;
+  /** Makes the mascot clickable (and focusable), e.g. to open the assistant. */
+  onClick?: () => void;
 }
 
-export function RobotMascot({ size = 110, mood = 'ok', lookAtRef, className }: RobotMascotProps) {
+export function RobotMascot({
+  size = 110,
+  mood = 'ok',
+  lookAtRef,
+  glanceKey,
+  className,
+  onClick,
+}: RobotMascotProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const botRef = useRef<Bot | null>(null);
   const [supportsWebGL, setSupportsWebGL] = useState(true);
+  const aimRef = useRef<(px: number, py: number) => void>(() => {});
+  const clockRef = useRef<() => number>(() => 0);
+  const lockUntilRef = useRef(0);
+  const lastMouseRef = useRef({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
 
   useEffect(() => {
     const container = containerRef.current;
@@ -237,6 +259,7 @@ export function RobotMascot({ size = 110, mood = 'ok', lookAtRef, className }: R
     let raf = 0;
     const t0 = performance.now();
     const clock = () => (performance.now() - t0) / 1000;
+    clockRef.current = clock;
     bot.wave(clock());
 
     const aim = (px: number, py: number) => {
@@ -246,18 +269,16 @@ export function RobotMascot({ size = 110, mood = 'ok', lookAtRef, className }: R
       bot.look = Math.max(-1, Math.min(1, (px - cx) / 350));
       bot.lookY = Math.max(-1, Math.min(1, (py - cy) / 300));
     };
+    aimRef.current = aim;
 
     const onMouseMove = (e: MouseEvent) => {
-      if (lookAtRef?.current) return;
+      lastMouseRef.current = { x: e.clientX, y: e.clientY };
+      if (clock() < lockUntilRef.current) return;
       aim(e.clientX, e.clientY);
     };
     window.addEventListener('mousemove', onMouseMove);
 
     const loop = () => {
-      if (lookAtRef?.current) {
-        const r = lookAtRef.current.getBoundingClientRect();
-        aim(r.left + r.width / 2, r.top + r.height / 2);
-      }
       if (container.isConnected && container.offsetWidth > 0) bot.tick(clock());
       raf = requestAnimationFrame(loop);
     };
@@ -267,7 +288,6 @@ export function RobotMascot({ size = 110, mood = 'ok', lookAtRef, className }: R
       cancelAnimationFrame(raf);
       window.removeEventListener('mousemove', onMouseMove);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size]);
 
   useEffect(() => {
@@ -278,16 +298,48 @@ export function RobotMascot({ size = 110, mood = 'ok', lookAtRef, className }: R
     return () => clearTimeout(revert);
   }, [mood]);
 
+  useEffect(() => {
+    const el = lookAtRef?.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    aimRef.current(r.left + r.width / 2, r.top + r.height / 2);
+    lockUntilRef.current = clockRef.current() + 2.8;
+    const t = setTimeout(() => {
+      aimRef.current(lastMouseRef.current.x, lastMouseRef.current.y);
+    }, 2900);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [glanceKey]);
+
+  const interactiveProps = onClick
+    ? {
+        role: 'button' as const,
+        tabIndex: 0,
+        'aria-label': 'Întreabă-mă',
+        onClick,
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick();
+          }
+        },
+      }
+    : { 'aria-hidden': true as const };
+
   if (!supportsWebGL) {
-    return <RobotFallbackSvg className={className} />;
+    return (
+      <span className={onClick ? 'focus-ring cursor-pointer rounded-full' : undefined} {...interactiveProps}>
+        <RobotFallbackSvg className={className} />
+      </span>
+    );
   }
 
   return (
     <div
       ref={containerRef}
-      className={className}
+      className={`${className ?? ''} ${onClick ? 'focus-ring cursor-pointer rounded-full' : ''}`}
       style={{ width: size, height: Math.round(size * 1.11) }}
-      aria-hidden="true"
+      {...interactiveProps}
     />
   );
 }

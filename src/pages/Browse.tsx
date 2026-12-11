@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAppStore } from '../store/useAppStore';
 import { filterQuestions, allTags, type QuestionFilters } from '../lib/filter';
 import { statusOf, type CardStatus } from '../lib/scheduler';
@@ -18,12 +19,34 @@ export function Browse() {
   const progressOf = useAppStore((s) => s.progressOf);
   const [filters, setFilters] = useState<QuestionFilters>({});
   const [openId, setOpenId] = useState<string | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const itemRefs = useRef<Record<string, HTMLLIElement | null>>({});
 
   const tags = useMemo(() => allTags(allQuestions), [allQuestions]);
   const results = useMemo(
     () => filterQuestions(allQuestions, filters, progressOf),
     [allQuestions, filters, progressOf],
   );
+
+  useEffect(() => {
+    const focus = searchParams.get('focus');
+    if (!focus) return;
+    setFilters({});
+    setOpenId(focus);
+    setHighlightId(focus);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const scrollTimer = setTimeout(() => {
+      itemRefs.current[focus]?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+    }, 80);
+    const clearTimer = setTimeout(() => setHighlightId(null), 1600);
+    setSearchParams({}, { replace: true });
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(clearTimer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="flex flex-col gap-4">
@@ -101,9 +124,10 @@ export function Browse() {
           {results.map((q) => {
             const status = statusOf(progressOf(q.id).scheduling);
             const open = openId === q.id;
+            const highlighted = highlightId === q.id;
             return (
-              <li key={q.id}>
-                <Card>
+              <li key={q.id} ref={(el) => (itemRefs.current[q.id] = el)}>
+                <Card className={highlighted ? 'animate-found ring-2 ring-mint-500' : ''}>
                   <button
                     type="button"
                     className="focus-ring flex w-full flex-col gap-2 text-left"

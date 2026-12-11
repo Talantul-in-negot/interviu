@@ -36,6 +36,14 @@ html.dark body {
   @apply outline-none focus-visible:ring-2 focus-visible:ring-mint-600 focus-visible:ring-offset-2 dark:focus-visible:ring-mint-300 dark:focus-visible:ring-offset-mint-900;
 }
 
+@keyframes found-flash {
+  0% { box-shadow: 0 0 0 0 rgba(82, 146, 62, 0.55); }
+  100% { box-shadow: 0 0 0 10px rgba(82, 146, 62, 0); }
+}
+.animate-found {
+  animation: found-flash 1.4s ease-out;
+}
+
 .prose-answer :is(h1, h2, h3) {
   @apply font-semibold text-mint-800 dark:text-mint-200 mt-3 mb-1;
 }

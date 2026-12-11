@@ -4,6 +4,7 @@ import { isDue, type Rating } from '../lib/scheduler';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { CategoryBadge, DifficultyBadge, Card, EmptyState, PrimaryButton } from '../components/Shared';
 import { RobotMascot, type RobotMood } from '../components/RobotMascot';
+import { useAssistantUi } from '../store/useAssistantUi';
 import type { Category } from '../data/types';
 import { CATEGORIES, CATEGORY_LABELS } from '../data/types';
 
@@ -24,6 +25,7 @@ export function Flashcards() {
   const [revealed, setRevealed] = useState(false);
   const [mood, setMood] = useState<RobotMood>('ok');
   const cardRef = useRef<HTMLDivElement>(null);
+  const openAssistant = useAssistantUi((s) => s.openAssistant);
 
   const queue = useMemo(() => {
     const now = new Date();
@@ -95,7 +97,13 @@ export function Flashcards() {
                 <CategoryBadge category={current.category} />
                 <DifficultyBadge difficulty={current.difficulty} />
               </div>
-              <RobotMascot size={64} mood={mood} lookAtRef={cardRef} />
+              <RobotMascot
+                size={64}
+                mood={mood}
+                lookAtRef={cardRef}
+                glanceKey={current.id}
+                onClick={openAssistant}
+              />
             </div>
 
             <p className="text-lg font-semibold">{current.text}</p>
