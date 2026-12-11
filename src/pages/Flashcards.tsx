@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore, useAllQuestions } from '../store/useAppStore';
 import { isDue, type Rating } from '../lib/scheduler';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
-import { CategoryBadge, DifficultyBadge, Card, EmptyState, PrimaryButton } from '../components/Shared';
+import { CategoryBadge, DifficultyBadge, Card, EmptyState, PrimaryButton, SecondaryButton } from '../components/Shared';
 import { RobotMascot, type RobotMood } from '../components/RobotMascot';
 import { useAssistantUi } from '../store/useAssistantUi';
 import type { Category } from '../data/types';
@@ -25,16 +25,21 @@ export function Flashcards() {
   const [revealed, setRevealed] = useState(false);
   const [mood, setMood] = useState<RobotMood>('ok');
   const [moodKey, setMoodKey] = useState(0);
+  const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const cardRef = useRef<HTMLDivElement>(null);
   const openAssistant = useAssistantUi((s) => s.openAssistant);
   const assistantOpen = useAssistantUi((s) => s.open);
 
   const queue = useMemo(() => {
     const now = new Date();
-    return allQuestions.filter(
+    const due = allQuestions.filter(
       (q) => (category === 'all' || q.category === category) && isDue(progressOf(q.id).scheduling, now),
     );
-  }, [allQuestions, progressOf, category]);
+    // Cards skipped (not rated) this session go to the back of the queue instead of disappearing.
+    const rest = due.filter((q) => !skipped.has(q.id));
+    const back = due.filter((q) => skipped.has(q.id));
+    return [...rest, ...back];
+  }, [allQuestions, progressOf, category, skipped]);
 
   const current = queue[0];
 
@@ -43,6 +48,12 @@ export function Flashcards() {
     rate(current.id, rating, 'flashcard');
     setMood(rating === 'again' ? 'worry' : rating === 'easy' ? 'happy' : 'ok');
     setMoodKey((k) => k + 1);
+    setRevealed(false);
+  };
+
+  const handleSkip = () => {
+    if (!current) return;
+    setSkipped((s) => new Set(s).add(current.id));
     setRevealed(false);
   };
 
@@ -56,7 +67,7 @@ export function Flashcards() {
       } else if (revealed && RATING_KEYS[e.key]) {
         handleRate(RATING_KEYS[e.key]);
       } else if (e.key.toLowerCase() === 'n') {
-        setRevealed(false);
+        handleSkip();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -76,6 +87,7 @@ export function Flashcards() {
             onChange={(e) => {
               setCategory(e.target.value as Category | 'all');
               setRevealed(false);
+              setSkipped(new Set());
             }}
           >
             <option value="all">Toate</option>
@@ -114,9 +126,16 @@ export function Flashcards() {
             <p className="text-lg font-semibold">{current.text}</p>
 
             {!revealed ? (
-              <PrimaryButton onClick={() => setRevealed(true)} autoFocus>
-                Arată răspunsul <span className="hidden sm:inline">(Space)</span>
-              </PrimaryButton>
+              <div className="flex flex-wrap gap-2">
+                <PrimaryButton onClick={() => setRevealed(true)} autoFocus>
+                  Arată răspunsul <span className="hidden sm:inline">(Space)</span>
+                </PrimaryButton>
+                {queue.length > 1 && (
+                  <SecondaryButton onClick={handleSkip}>
+                    Sari <span className="hidden sm:inline">(N)</span>
+                  </SecondaryButton>
+                )}
+              </div>
             ) : (
               <div className="flex flex-col gap-4">
                 <MarkdownAnswer markdown={current.answerMd} />
@@ -136,6 +155,11 @@ export function Flashcards() {
                       {b.label} <span className="hidden sm:inline">({b.key})</span>
                     </button>
                   ))}
+                  {queue.length > 1 && (
+                    <SecondaryButton onClick={handleSkip}>
+                      Sari fără notare <span className="hidden sm:inline">(N)</span>
+                    </SecondaryButton>
+                  )}
                 </div>
               </div>
             )}
