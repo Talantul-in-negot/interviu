@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAppStore, useAllQuestions } from '../store/useAppStore';
 import { isDue, type Rating } from '../lib/scheduler';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { CategoryBadge, DifficultyBadge, Card, EmptyState, PrimaryButton, SecondaryButton } from '../components/Shared';
-import { RobotMascot, type RobotMood } from '../components/RobotMascot';
-import { useAssistantUi } from '../store/useAssistantUi';
+import { robotDeschis, robotReact } from '../lib/robotelInit';
 import type { Category } from '../data/types';
 import { CATEGORIES, CATEGORY_LABELS } from '../data/types';
 
@@ -23,12 +22,7 @@ export function Flashcards() {
   const rate = useAppStore((s) => s.rate);
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [revealed, setRevealed] = useState(false);
-  const [mood, setMood] = useState<RobotMood>('ok');
-  const [moodKey, setMoodKey] = useState(0);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
-  const cardRef = useRef<HTMLDivElement>(null);
-  const openAssistant = useAssistantUi((s) => s.openAssistant);
-  const assistantOpen = useAssistantUi((s) => s.open);
 
   const queue = useMemo(() => {
     const now = new Date();
@@ -46,8 +40,7 @@ export function Flashcards() {
   const handleRate = (rating: Rating) => {
     if (!current) return;
     rate(current.id, rating, 'flashcard');
-    setMood(rating === 'again' ? 'worry' : rating === 'easy' ? 'happy' : 'ok');
-    setMoodKey((k) => k + 1);
+    robotReact(rating === 'again' ? 'worry' : rating === 'easy' ? 'happy' : 'ok');
     setRevealed(false);
   };
 
@@ -59,7 +52,7 @@ export function Flashcards() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (assistantOpen) return;
+      if (robotDeschis()) return;
       if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
       if (e.code === 'Space') {
         e.preventDefault();
@@ -73,7 +66,7 @@ export function Flashcards() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revealed, current, assistantOpen]);
+  }, [revealed, current]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -106,24 +99,16 @@ export function Flashcards() {
           description="Toate întrebările din această categorie sunt la zi. Revino mai târziu sau începe un interviu simulat."
         />
       ) : (
-        <div ref={cardRef}>
+        <div>
           <Card className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
               <div className="flex gap-2">
                 <CategoryBadge category={current.category} />
                 <DifficultyBadge difficulty={current.difficulty} />
               </div>
-              <RobotMascot
-                size={64}
-                mood={mood}
-                moodKey={moodKey}
-                lookAtRef={cardRef}
-                glanceKey={current.id}
-                onClick={openAssistant}
-              />
             </div>
 
-            <p className="text-lg font-semibold">{current.text}</p>
+            <p className="rb-question text-lg font-semibold">{current.text}</p>
 
             {!revealed ? (
               <div className="flex flex-wrap gap-2">

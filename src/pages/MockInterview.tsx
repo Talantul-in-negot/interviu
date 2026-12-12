@@ -1,13 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAppStore, useAllQuestions } from '../store/useAppStore';
 import { buildSession, recordAnswer, summarize, type MockSessionState } from '../lib/mockSession';
 import type { Rating } from '../lib/scheduler';
 import { CATEGORIES, CATEGORY_LABELS, type Category } from '../data/types';
 import { CategoryBadge, DifficultyBadge, Card, PrimaryButton, SecondaryButton, EmptyState } from '../components/Shared';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
-import { RobotMascot } from '../components/RobotMascot';
 import { AIFeedbackButton } from '../components/AIFeedbackButton';
-import { useAssistantUi } from '../store/useAssistantUi';
 
 const COUNT_OPTIONS = [5, 10, 20] as const;
 
@@ -23,8 +21,6 @@ export function MockInterview() {
   const [notes, setNotes] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(settings.mockTimerSeconds);
   const [startedAt, setStartedAt] = useState(0);
-  const cardRef = useRef<HTMLDivElement>(null);
-  const openAssistant = useAssistantUi((s) => s.openAssistant);
 
   const questionMap = useMemo(() => new Map(allQuestions.map((q) => [q.id, q])), [allQuestions]);
   const current = session && !session.finished ? questionMap.get(session.questionIds[session.currentIndex]) : undefined;
@@ -155,7 +151,7 @@ export function MockInterview() {
   }
 
   return (
-    <div className="flex flex-col gap-4" ref={cardRef}>
+    <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold">
           Întrebarea {session.currentIndex + 1} / {session.questionIds.length}
@@ -176,9 +172,8 @@ export function MockInterview() {
             <CategoryBadge category={current.category} />
             <DifficultyBadge difficulty={current.difficulty} />
           </div>
-          <RobotMascot size={64} lookAtRef={cardRef} glanceKey={current.id} onClick={openAssistant} />
         </div>
-        <p className="text-lg font-semibold">{current.text}</p>
+        <p className="rb-question text-lg font-semibold">{current.text}</p>
 
         <label className="flex flex-col gap-1 text-sm">
           Notițele tale (opțional)

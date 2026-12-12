@@ -7,7 +7,7 @@ const DIFFICULTY_STYLE: Record<Difficulty, string> = {
   hard: 'bg-rose-100 text-rose-700 dark:bg-rose-900 dark:text-rose-100',
 };
 
-const DIFFICULTY_LABEL: Record<Difficulty, string> = {
+export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   easy: 'Ușor',
   medium: 'Mediu',
   hard: 'Dificil',
