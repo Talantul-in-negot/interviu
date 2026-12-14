@@ -6,6 +6,7 @@ import { cut, cutMarkdown, pickSuggestions } from './assistantAnswer';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { CATEGORY_LABELS, type Question } from '../data/types';
 import { DIFFICULTY_LABEL } from '../components/Shared';
+import { statPornire } from './statistici';
 
 /**
  * Asistentul „Întreabă-mă”: robotul comun (shared/robotel.v2.js, același ca în celelalte aplicații).
@@ -84,6 +85,7 @@ export function startRobotel(): void {
       h('p', {}, 'Încearcă un singur termen, de exemplu „Singleton”, „JPA” sau „SOLID”. Sau caută direct.'),
       h('button', { type: 'button', class: 'btn sec', onclick: () => mergi(R, '/browse') }, '🔎 Deschide Caută'));
 
+  statPornire();
   R.init({
     titlu: 'Întreabă-mă',
     subtitlu: `Răspund din cele ${intrebari().length} întrebări din aplicație și te duc la locul lor.`,

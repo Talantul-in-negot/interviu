@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Question } from '../data/types';
+import { CATEGORY_LABELS, type Question } from '../data/types';
+import { statRaspuns } from '../lib/statistici';
 import seedQuestions from '../data/questions.json';
 import type { AppSettings, QuestionProgress, ReviewLogEntry } from '../data/progress';
 import { DEFAULT_SETTINGS, EMPTY_PROGRESS } from '../data/progress';
@@ -52,6 +53,9 @@ export const useAppStore = create<AppState>()(
           progress: { ...s.progress, [questionId]: { ...prev, scheduling } },
           reviewLog: [...s.reviewLog, entry],
         }));
+        // statistici comune: „din nou” = nu ți-ai amintit răspunsul, restul = ți l-ai amintit
+        const q = get().allQuestions().find((x) => x.id === questionId);
+        if (q) statRaspuns({ s: CATEGORY_LABELS[q.category] ?? q.category, ok: rating !== 'again', q: q.text, c: q.answerMd.replace(/[#*`>_-]+/g, ' ') });
       },
 
       setNotes: (questionId, notes) => {
