@@ -16,3 +16,9 @@ export function statPornire(): void {
 export function statRaspuns(ev: Eveniment): void {
   try { comun()?.log(APP, { e: ETICHETA, ...ev }); } catch { /* statisticile sunt opționale */ }
 }
+
+/** Realizare: robotul sare și se învârte (evenimentul e ascultat de robotul comun). */
+export function bucurie() {
+  try { document.dispatchEvent(new CustomEvent('robotel:bucurie')) } catch { /* robotul e opțional */ }
+}
+

@@ -6,6 +6,7 @@ import { CATEGORIES, CATEGORY_LABELS, type Category } from '../data/types';
 import { CategoryBadge, DifficultyBadge, Card, PrimaryButton, SecondaryButton, EmptyState } from '../components/Shared';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { AIFeedbackButton } from '../components/AIFeedbackButton';
+import { bucurie } from '../lib/statistici';
 
 const COUNT_OPTIONS = [5, 10, 20] as const;
 
@@ -54,6 +55,7 @@ export function MockInterview() {
     const secondsTaken = Math.round((Date.now() - startedAt) / 1000);
     if (rating) rate(current.id, rating, 'mock');
     const next = recordAnswer(session, { userNotes: notes, rating, timedOut, secondsTaken });
+    if (next.finished) { const r = summarize(next); if (r.rated > 0 && r.byRating.again / r.rated <= 0.3) bucurie(); } // interviu încheiat bine
     setSession(next);
     setRevealed(false);
     setNotes('');

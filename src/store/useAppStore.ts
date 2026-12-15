@@ -2,13 +2,14 @@ import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { CATEGORY_LABELS, type Question } from '../data/types';
-import { statRaspuns } from '../lib/statistici';
+import { bucurie, statRaspuns } from '../lib/statistici';
 import seedQuestions from '../data/questions.json';
 import type { AppSettings, QuestionProgress, ReviewLogEntry } from '../data/progress';
 import { DEFAULT_SETTINGS, EMPTY_PROGRESS } from '../data/progress';
 import { review, type Rating } from '../lib/scheduler';
 import { buildExport, validateImport, type ExportedData } from '../lib/storage';
 
+let sirCorecte = 0; // câte întrebări la rând au fost ținute minte (în sesiunea curentă)
 const SEED: Question[] = seedQuestions as Question[];
 
 interface AppState {
@@ -55,6 +56,8 @@ export const useAppStore = create<AppState>()(
         }));
         // statistici comune: „din nou” = nu ți-ai amintit răspunsul, restul = ți l-ai amintit
         const q = get().allQuestions().find((x) => x.id === questionId);
+        sirCorecte = rating === 'again' ? 0 : sirCorecte + 1;
+        if (sirCorecte > 0 && sirCorecte % 10 === 0) bucurie(); // 10 întrebări la rând ținute minte
         if (q) statRaspuns({ s: CATEGORY_LABELS[q.category] ?? q.category, ok: rating !== 'again', q: q.text, c: q.answerMd.replace(/[#*`>_-]+/g, ' ') });
       },
 
