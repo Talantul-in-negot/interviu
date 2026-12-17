@@ -1,3 +1,4 @@
+import type { CategoryDef } from '../data/domains';
 import type { Category, Difficulty } from '../data/types';
 import { CATEGORY_LABELS } from '../data/types';
 
@@ -88,5 +89,34 @@ export function SecondaryButton(props: React.ButtonHTMLAttributes<HTMLButtonElem
       {...rest}
       className={`focus-ring rounded-full border border-mint-400 bg-white/70 px-4 py-2 text-sm font-semibold text-mint-800 transition hover:bg-mint-100 dark:border-mint-600 dark:bg-mint-900/60 dark:text-mint-100 dark:hover:bg-mint-800 ${className}`}
     />
+  );
+}
+
+/** The <option>s of a category picker; categories that have a group are listed under a heading for it. */
+export function CategoryOptions({ categories }: { categories: CategoryDef[] }) {
+  const sections: { group?: string; items: CategoryDef[] }[] = [];
+  for (const c of categories) {
+    const last = sections[sections.length - 1];
+    if (last && last.group === c.group) last.items.push(c);
+    else sections.push({ group: c.group, items: [c] });
+  }
+  const options = (items: CategoryDef[]) =>
+    items.map((c) => (
+      <option key={c.id} value={c.id}>
+        {c.label}
+      </option>
+    ));
+  return (
+    <>
+      {sections.map((s) =>
+        s.group ? (
+          <optgroup key={s.group} label={s.group}>
+            {options(s.items)}
+          </optgroup>
+        ) : (
+          options(s.items)
+        ),
+      )}
+    </>
   );
 }

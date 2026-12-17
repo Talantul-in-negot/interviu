@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAppStore, useAllQuestions, useDomain } from '../store/useAppStore';
 import { isDue, type Rating } from '../lib/scheduler';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
-import { CategoryBadge, DifficultyBadge, Card, EmptyState, PrimaryButton, SecondaryButton } from '../components/Shared';
+import { CategoryBadge, CategoryOptions, DifficultyBadge, Card, EmptyState, PrimaryButton, SecondaryButton } from '../components/Shared';
 import { robotDeschis, robotReact } from '../lib/robotelInit';
 import type { Category } from '../data/types';
 
@@ -84,11 +84,7 @@ export function Flashcards() {
             }}
           >
             <option value="all">Toate</option>
-            {domain.categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
+            <CategoryOptions categories={domain.categories} />
           </select>
         </label>
       </div>

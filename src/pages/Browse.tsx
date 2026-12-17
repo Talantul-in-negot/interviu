@@ -4,7 +4,7 @@ import { useAppStore, useAllQuestions, useDomain } from '../store/useAppStore';
 import { filterQuestions, allTags, type QuestionFilters } from '../lib/filter';
 import { statusOf, type CardStatus } from '../lib/scheduler';
 import type { Category, Difficulty } from '../data/types';
-import { CategoryBadge, DifficultyBadge, Card, EmptyState } from '../components/Shared';
+import { CategoryBadge, CategoryOptions, DifficultyBadge, Card, EmptyState } from '../components/Shared';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 
 const STATUS_LABEL: Record<CardStatus, string> = {
@@ -69,11 +69,7 @@ export function Browse() {
           onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value as Category | 'all' }))}
         >
           <option value="all">Toate categoriile</option>
-          {domain.categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.label}
-            </option>
-          ))}
+          <CategoryOptions categories={domain.categories} />
         </select>
         <select
           aria-label="Filtrează după dificultate"

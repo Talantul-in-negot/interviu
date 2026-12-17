@@ -3,6 +3,8 @@ export type DomainId = 'java' | 'python' | 'ml' | 'genai' | 'claude' | 'backend'
 export interface CategoryDef {
   id: string;
   label: string;
+  /** Optional subdomain. Categories of one group must be next to each other; they show under one heading in the pickers. */
+  group?: string;
 }
 
 export interface DomainDef {
@@ -19,20 +21,20 @@ export const DOMAINS: DomainDef[] = [
     label: 'Java / Spring',
     description: 'Java, Spring, SQL și Angular',
     categories: [
-      { id: 'oop', label: 'OOP (Java)' },
-      { id: 'collections', label: 'Java Collections' },
-      { id: 'java8', label: 'Java 7 & 8 / Streams' },
-      { id: 'design-patterns', label: 'Design Patterns' },
-      { id: 'maven', label: 'Maven' },
-      { id: 'spring', label: 'Spring Framework' },
-      { id: 'sql', label: 'SQL & baze de date' },
-      { id: 'jpa-hibernate', label: 'JPA & Hibernate' },
-      { id: 'rest-api', label: 'Web Services & REST' },
-      { id: 'testing', label: 'Unit Testing' },
-      { id: 'tools', label: 'Git, SonarQube, Jira' },
-      { id: 'cloud-docker', label: 'Cloud, Docker, Kubernetes' },
-      { id: 'angular', label: 'UI — Angular' },
-      { id: 'clean-code-solid', label: 'Clean Code & SOLID' },
+      { id: 'oop', label: 'OOP (Java)', group: 'Java' },
+      { id: 'collections', label: 'Java Collections', group: 'Java' },
+      { id: 'java8', label: 'Java 7 & 8 / Streams', group: 'Java' },
+      { id: 'design-patterns', label: 'Design Patterns', group: 'Java' },
+      { id: 'clean-code-solid', label: 'Clean Code & SOLID', group: 'Java' },
+      { id: 'testing', label: 'Unit Testing', group: 'Java' },
+      { id: 'spring', label: 'Spring Framework', group: 'Spring' },
+      { id: 'jpa-hibernate', label: 'JPA & Hibernate', group: 'Spring' },
+      { id: 'rest-api', label: 'Web Services & REST', group: 'Spring' },
+      { id: 'sql', label: 'SQL & baze de date', group: 'SQL' },
+      { id: 'angular', label: 'UI — Angular', group: 'Frontend' },
+      { id: 'maven', label: 'Maven', group: 'Unelte & DevOps' },
+      { id: 'tools', label: 'Git, SonarQube, Jira', group: 'Unelte & DevOps' },
+      { id: 'cloud-docker', label: 'Cloud, Docker, Kubernetes', group: 'Unelte & DevOps' },
     ],
   },
   {

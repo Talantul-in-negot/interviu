@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAppStore, useDomain } from '../store/useAppStore';
 import type { Category, Difficulty, Question } from '../data/types';
 import { DOMAIN_OF_CATEGORY } from '../data/domains';
-import { CategoryBadge, DifficultyBadge, Card, EmptyState, PrimaryButton, SecondaryButton, ErrorState } from '../components/Shared';
+import { CategoryBadge, CategoryOptions, DifficultyBadge, Card, EmptyState, PrimaryButton, SecondaryButton, ErrorState } from '../components/Shared';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 
 interface DraftState {
@@ -112,11 +112,7 @@ export function MyQuestions() {
                 value={draft.category}
                 onChange={(e) => setDraft({ ...draft, category: e.target.value as Category })}
               >
-                {domain.categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
+                <CategoryOptions categories={domain.categories} />
               </select>
             </label>
             <label className="flex flex-col gap-1 text-sm">

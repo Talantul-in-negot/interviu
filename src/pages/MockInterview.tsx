@@ -3,7 +3,7 @@ import { useAppStore, useAllQuestions, useDomain } from '../store/useAppStore';
 import { buildSession, recordAnswer, summarize, type MockSessionState } from '../lib/mockSession';
 import type { Rating } from '../lib/scheduler';
 import type { Category } from '../data/types';
-import { CategoryBadge, DifficultyBadge, Card, PrimaryButton, SecondaryButton, EmptyState } from '../components/Shared';
+import { CategoryBadge, CategoryOptions, DifficultyBadge, Card, PrimaryButton, SecondaryButton, EmptyState } from '../components/Shared';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { AIFeedbackButton } from '../components/AIFeedbackButton';
 import { bucurie } from '../lib/statistici';
@@ -91,11 +91,7 @@ export function MockInterview() {
               onChange={(e) => setCategory(e.target.value as Category | 'all')}
             >
               <option value="all">Toate</option>
-              {domain.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
+              <CategoryOptions categories={domain.categories} />
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm">

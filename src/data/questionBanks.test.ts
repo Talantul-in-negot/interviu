@@ -31,4 +31,18 @@ describe('seed question banks', () => {
       }
     }
   });
+
+  it('keeps the categories of a group next to each other, so each group shows under one heading', () => {
+    for (const d of DOMAINS) {
+      const seen = new Set<string>();
+      let previous: string | undefined;
+      for (const c of d.categories) {
+        if (c.group !== previous && c.group) {
+          expect(seen.has(c.group), `${d.id}: group "${c.group}" is split`).toBe(false);
+          seen.add(c.group);
+        }
+        previous = c.group;
+      }
+    }
+  });
 });
