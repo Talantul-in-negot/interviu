@@ -5,6 +5,7 @@ import { normalizeText, searchQuestions } from './assistantSearch';
 import { cut, cutMarkdown, pickSuggestions } from './assistantAnswer';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { CATEGORY_LABELS, type Question } from '../data/types';
+import { DOMAIN_OF_CATEGORY } from '../data/domains';
 import { DIFFICULTY_LABEL } from '../components/Shared';
 import { statPornire } from './statistici';
 
@@ -62,7 +63,10 @@ export function startRobotel(): void {
   const R = motor();
   if (!R || pornit) return;
   pornit = true;
-  const intrebari = () => useAppStore.getState().allQuestions();
+  const intrebari = () => {
+    const st = useAppStore.getState();
+    return st.allQuestions().filter((q) => DOMAIN_OF_CATEGORY[q.category] === st.domain);
+  };
   const { h } = R;
 
   const cardFaq = (f: FaqEntry) =>

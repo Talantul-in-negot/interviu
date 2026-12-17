@@ -2,22 +2,25 @@ import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { CATEGORY_LABELS, type Question } from '../data/types';
+import { DEFAULT_DOMAIN, DOMAIN_BY_ID, DOMAIN_OF_CATEGORY, isDomainId, type DomainId } from '../data/domains';
 import { bucurie, statRaspuns } from '../lib/statistici';
-import seedQuestions from '../data/questions.json';
 import type { AppSettings, QuestionProgress, ReviewLogEntry } from '../data/progress';
 import { DEFAULT_SETTINGS, EMPTY_PROGRESS } from '../data/progress';
 import { review, type Rating } from '../lib/scheduler';
 import { buildExport, validateImport, type ExportedData } from '../lib/storage';
 
 let sirCorecte = 0; // câte întrebări la rând au fost ținute minte (în sesiunea curentă)
-const SEED: Question[] = seedQuestions as Question[];
+const seedModules = import.meta.glob<Question[]>('../data/questions.*.json', { eager: true, import: 'default' });
+const SEED: Question[] = Object.values(seedModules).flat();
 
 interface AppState {
   customQuestions: Question[];
   progress: Record<string, QuestionProgress>;
   reviewLog: ReviewLogEntry[];
   settings: AppSettings;
+  domain: DomainId;
 
+  setDomain: (domain: DomainId) => void;
   allQuestions: () => Question[];
   progressOf: (id: string) => QuestionProgress;
 
@@ -42,7 +45,9 @@ export const useAppStore = create<AppState>()(
       progress: {},
       reviewLog: [],
       settings: DEFAULT_SETTINGS,
+      domain: DEFAULT_DOMAIN,
 
+      setDomain: (domain) => set({ domain }),
       allQuestions: () => [...SEED, ...get().customQuestions],
       progressOf: (id) => get().progress[id] ?? EMPTY_PROGRESS,
 
@@ -109,7 +114,16 @@ export const useAppStore = create<AppState>()(
 
       resetAllProgress: () => set({ progress: {}, reviewLog: [] }),
     }),
-    { name: 'interviewprep-store' },
+    {
+      name: 'interviewprep-store',
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<AppState>;
+        const customQuestions = (p.customQuestions ?? []).map((q) =>
+          DOMAIN_OF_CATEGORY[q.category] ? q : { ...q, category: 'py-basics' },
+        );
+        return { ...current, ...p, customQuestions, domain: isDomainId(p.domain) ? p.domain : current.domain };
+      },
+    },
   ),
 );
 
@@ -122,5 +136,14 @@ export { SEED as seedQuestions };
  */
 export function useAllQuestions(): Question[] {
   const customQuestions = useAppStore((s) => s.customQuestions);
-  return useMemo(() => [...SEED, ...customQuestions], [customQuestions]);
+  const domain = useAppStore((s) => s.domain);
+  return useMemo(
+    () => [...SEED, ...customQuestions].filter((q) => DOMAIN_OF_CATEGORY[q.category] === domain),
+    [customQuestions, domain],
+  );
+}
+
+export function useDomain() {
+  const domain = useAppStore((s) => s.domain);
+  return DOMAIN_BY_ID.get(domain)!;
 }

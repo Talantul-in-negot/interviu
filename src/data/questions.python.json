@@ -1,0 +1,815 @@
+[
+  {
+    "id": "py-basics-1",
+    "text": "Care este diferența dintre list și tuple și când alegi fiecare?",
+    "category": "py-basics",
+    "difficulty": "easy",
+    "tags": [
+      "list",
+      "tuple",
+      "mutability"
+    ],
+    "answerMd": "**List-ul este mutabil, tuple-ul este imutabil.**\n\n- `list`: `[1, 2]` – poți adăuga, șterge, modifica elemente; folosit pentru colecții care se schimbă.\n- `tuple`: `(1, 2)` – structura nu se mai poate modifica după creare; folosit pentru înregistrări de dimensiune fixă (ex. coordonate `(x, y)`), valori returnate multiple, chei de dicționar.\n- Tuple-ul este puțin mai mic în memorie și mai rapid de creat.\n- Un tuple este *hashable* doar dacă toate elementele lui sunt hashable: `(1, 2)` poate fi cheie de dict, `(1, [2])` nu.\n- Imutabilitatea e „superficială”: un tuple care conține un list permite modificarea list-ului.\n\n```python\nt = (1, [2, 3])\nt[1].append(4)      # OK -> (1, [2, 3, 4])\n# t[0] = 9          # TypeError\n```",
+    "interviewerNote": "Verifică dacă leagă imutabilitatea de hashability și nu o reduce la „tuple e mai rapid”.",
+    "followUps": [
+      "Poate fi un tuple cheie într-un dicționar dacă conține un list?"
+    ]
+  },
+  {
+    "id": "py-basics-2",
+    "text": "Care este diferența dintre `==` și `is`?",
+    "category": "py-basics",
+    "difficulty": "easy",
+    "tags": [
+      "equality",
+      "identity",
+      "is"
+    ],
+    "answerMd": "**`==` compară valorile (apelează `__eq__`), `is` compară identitatea obiectelor (același obiect în memorie, echivalent cu `id(a) == id(b)`).**\n\n```python\na = [1, 2]; b = [1, 2]\na == b   # True  – aceeași valoare\na is b   # False – obiecte diferite\nc = a\nc is a   # True\n```\n\n- Folosește `is` doar pentru singletons: `x is None`, `x is True`.\n- Capcană: intern-area întregilor mici și a unor string-uri face ca `a is b` să dea uneori `True` pentru `256`, dar `False` pentru `1000` – e un detaliu de implementare CPython, nu te baza pe el.\n- Bug clasic: `if name is \"admin\"` în loc de `==` (poate merge „din întâmplare” și apoi se strică).",
+    "interviewerNote": "Urmărește dacă știe regula `is None` și evită capcana cache-ului de întregi.",
+    "followUps": [
+      "De ce `x == None` este considerat un anti-pattern?"
+    ]
+  },
+  {
+    "id": "py-basics-3",
+    "text": "Cum decide Python dacă un obiect este truthy sau falsy? Care sunt valorile falsy uzuale?",
+    "category": "py-basics",
+    "difficulty": "easy",
+    "tags": [
+      "truthiness",
+      "bool"
+    ],
+    "answerMd": "**Un obiect e falsy dacă `__bool__()` returnează `False` sau, în lipsa lui, dacă `__len__()` returnează 0; altfel e truthy.**\n\nValori falsy uzuale: `None`, `False`, `0`, `0.0`, `0j`, `\"\"`, `[]`, `()`, `{}`, `set()`, `range(0)`.\n\n```python\nitems = []\nif not items:        # pythonic, în loc de len(items) == 0\n    print(\"gol\")\n```\n\nAtenție: `0` fiind falsy poate crea bug-uri când `0` este o valoare validă:\n```python\ndef f(x=None):\n    x = x or 10                  # BUG: f(0) devine 10\n    x = 10 if x is None else x   # corect\n```",
+    "interviewerNote": "Verifică dacă știe `__bool__`/`__len__` și pericolul `x or default` cu 0."
+  },
+  {
+    "id": "py-basics-4",
+    "text": "Care este diferența conceptuală dintre set și dict și când alegi fiecare?",
+    "category": "py-basics",
+    "difficulty": "easy",
+    "tags": [
+      "dict",
+      "set",
+      "hashing"
+    ],
+    "answerMd": "**Set-ul stochează doar elemente unice (apartenență), dicționarul asociază chei unice cu valori.**\n\n- Ambele sunt hash tables, au căutare/inserare în O(1) amortizat, iar cheile/elementele trebuie să fie hashable.\n- `set`: eliminare duplicate, test `x in s`, operații de mulțimi (`|`, `&`, `-`, `^`).\n- `dict`: mapări cheie → valoare (index, cache, contorizare). Din Python 3.7 păstrează ordinea inserării; set-ul nu garantează ordine.\n\n```python\nunique = set([1, 2, 2, 3])        # {1, 2, 3}\ncounts = {\"a\": 2, \"b\": 1}\ncommon = {1, 2, 3} & {2, 3, 4}    # {2, 3}\n```\nTestul de apartenență pe `list` este O(n), pe `set`/`dict` O(1) – diferența contează la volume mari.",
+    "interviewerNote": "Urmărește înțelegerea faptului că ambele se bazează pe hashing și alegerea structurii după complexitate."
+  },
+  {
+    "id": "py-basics-5",
+    "text": "Ce probleme apar când ștergi elemente dintr-o listă în timp ce o parcurgi și cum le eviți?",
+    "category": "py-basics",
+    "difficulty": "medium",
+    "tags": [
+      "list",
+      "iteration",
+      "bugs"
+    ],
+    "answerMd": "**Parcurgerea folosește un index intern; ștergerea mută elementele și iteratorul sare peste unele.**\n\n```python\nnums = [2, 2, 3, 4]\nfor n in nums:\n    if n % 2 == 0:\n        nums.remove(n)\nprint(nums)   # [2, 3] – al doilea 2 a fost sărit\n```\n\nSoluții:\n- List comprehension care construiește o listă nouă: `nums = [n for n in nums if n % 2]`\n- `filter(...)` sau parcurgere pe o copie: `for n in nums[:]:`\n- Parcurgere în ordine inversă după index dacă ștergi pe loc.\n- Pe `dict`/`set`, modificarea dimensiunii în timpul iterării aruncă `RuntimeError`; iterezi peste `list(d)`.\n\nRegula: nu modifica o colecție în timpul iterării peste ea.",
+    "interviewerNote": "Verifică dacă a întâlnit bug-ul și cunoaște varianta idiomatică cu comprehension."
+  },
+  {
+    "id": "py-basics-6",
+    "text": "Care este diferența dintre shallow copy și deep copy? Dă un exemplu de bug.",
+    "category": "py-basics",
+    "difficulty": "medium",
+    "tags": [
+      "copy",
+      "deepcopy",
+      "mutability"
+    ],
+    "answerMd": "**Shallow copy copiază containerul, dar nu și obiectele conținute (rămân aceleași referințe); deep copy copiază recursiv totul.**\n\n```python\nimport copy\na = [[1, 2], [3]]\nb = copy.copy(a)        # sau a[:], list(a), a.copy()\nc = copy.deepcopy(a)\na[0].append(99)\nb[0]   # [1, 2, 99] – partajat\nc[0]   # [1, 2]     – independent\n```\n\n- Slicing-ul, `list()`, `dict.copy()` fac shallow copy.\n- Bug clasic: `grid = [[0]*3]*3` creează 3 referințe la aceeași listă; corect `[[0]*3 for _ in range(3)]`.\n- `deepcopy` gestionează referințe circulare, dar e mai lent; se poate personaliza prin `__deepcopy__`.\n- Pentru obiecte imutabile nu contează diferența.",
+    "interviewerNote": "Verifică înțelegerea referințelor și capcana `[[0]*3]*3`.",
+    "followUps": [
+      "Cum ai personaliza comportamentul lui deepcopy pentru o clasă?"
+    ]
+  },
+  {
+    "id": "py-basics-7",
+    "text": "Ce poate face un f-string dincolo de interpolarea simplă? Dă exemple de format specifiers.",
+    "category": "py-basics",
+    "difficulty": "medium",
+    "tags": [
+      "strings",
+      "f-strings",
+      "formatting"
+    ],
+    "answerMd": "**F-string-ul evaluează expresii în `{}` și acceptă un format spec după `:`, plus conversii `!r`, `!s` și specificatorul `=` pentru debugging.**\n\n```python\nx, name, price = 3.14159, \"Ana\", 1234567.891\nf\"{x:.2f}\"            # '3.14'\nf\"{price:,.2f}\"       # '1,234,567.89'\nf\"{name:>10}|{name:<6}|\"  # aliniere și lățime\nf\"{0.256:.1%}\"        # '25.6%'\nf\"{255:#x}\"           # '0xff'\nf\"{name!r}\"           # \"'Ana'\"\nf\"{x=}\"               # 'x=3.14159' (3.8+)\nf\"{'a' + 'b'}\"        # orice expresie\n```\n\n- Mai rapid și mai lizibil decât `%` și `.format()`.\n- La logging preferă `logger.info(\"x=%s\", x)`, ca să nu formatezi dacă nivelul e dezactivat.\n- Din 3.12 f-string-urile pot refolosi aceleași ghilimele și pot conține expresii pe mai multe linii.",
+    "interviewerNote": "Verifică familiaritatea cu format spec-uri și cu `=`, nu doar cu interpolarea."
+  },
+  {
+    "id": "py-basics-8",
+    "text": "Cum funcționează structural pattern matching (`match`/`case`) din Python 3.10+ și prin ce diferă de un switch clasic?",
+    "category": "py-basics",
+    "difficulty": "hard",
+    "tags": [
+      "match",
+      "pattern-matching",
+      "control-flow"
+    ],
+    "answerMd": "**`match` nu compară doar valori, ci potrivește *structura* obiectului și leagă variabile (destructurare).**\n\n```python\ndef handle(cmd):\n    match cmd:\n        case [\"go\", direction]:\n            return f\"mergi {direction}\"\n        case {\"type\": \"click\", \"x\": x, \"y\": y}:\n            return f\"click la {x},{y}\"\n        case Point(x=0, y=0):\n            return \"origine\"\n        case int(n) if n > 100:\n            return \"mare\"\n        case \"a\" | \"b\":\n            return \"a sau b\"\n        case _:\n            return \"necunoscut\"\n```\n\n- Pattern-uri: literali, secvențe, mapări, clase, `|` (sau), guard `if`, capture, `_` wildcard.\n- Numele simple din `case` sunt *capture* (leagă o variabilă), nu comparații; pentru constante folosește un nume cu punct (`Color.RED`).\n- Nu e doar `switch`: înlocuiește lanțuri de `isinstance` + indexări (parsare de comenzi, AST-uri).",
+    "interviewerNote": "Verifică dacă înțelege destructurarea și capcana numelor capture vs constante."
+  },
+  {
+    "id": "py-basics-9",
+    "text": "Cum parcurgi o listă în Python când ai nevoie și de index, sau de două liste în paralel?",
+    "category": "py-basics",
+    "difficulty": "easy",
+    "tags": [
+      "control-flow",
+      "iteration",
+      "enumerate"
+    ],
+    "answerMd": "**Folosește `enumerate` pentru index și `zip` pentru parcurgere în paralel, nu `range(len(...))`.**\n\n```python\nfruits = [\"mar\", \"para\", \"pruna\"]\nfor i, f in enumerate(fruits, start=1):\n    print(i, f)\n\nprices = [3, 5, 2]\nfor f, p in zip(fruits, prices, strict=True):   # strict: 3.10+\n    print(f, p)\n\nfor f in reversed(fruits): ...\n```\n\n- `zip` se oprește la cel mai scurt iterabil; `strict=True` aruncă `ValueError` dacă lungimile diferă; `itertools.zip_longest` completează.\n- `for`/`while` au clauză `else` care rulează dacă bucla nu a fost întreruptă cu `break`.\n- Unpacking: `first, *rest = items`.",
+    "interviewerNote": "Verifică stilul idiomatic (enumerate/zip) și cunoașterea `strict=True`."
+  },
+  {
+    "id": "ai-2",
+    "text": "Ce experiență ai cu Python? Cum ai crea o listă cu pătratele numerelor pare dintr-o listă de numere?",
+    "category": "py-functions",
+    "difficulty": "medium",
+    "tags": [
+      "python",
+      "list-comprehension"
+    ],
+    "answerMd": "Python e un limbaj high-level, interpretat, cu sintaxă simplă: backend, automatizare/scripting, Data Science, ML, AI, dezvoltare de API-uri. Dynamic typing, OOP, ecosistem bogat de biblioteci.\n\n```python\nclass User:\n    def __init__(self, name, age):\n        self.name = name\n        self.age = age\n    def introduce(self):\n        return f\"My name is {self.name}\"\n```\n\n**Pătratele numerelor pare:**\n```python\nnumbers = [1, 2, 3, 4, 5, 6]\nresult = [x ** 2 for x in numbers if x % 2 == 0]\nprint(result)  # [4, 16, 36]\n```",
+    "interviewerNote": "Verifică înțelegerea list comprehensions, condițiilor și operațiilor pe colecții."
+  },
+  {
+    "id": "py-functions-1",
+    "text": "Ce sunt `*args` și `**kwargs` și care este ordinea parametrilor într-o funcție?",
+    "category": "py-functions",
+    "difficulty": "easy",
+    "tags": [
+      "args",
+      "kwargs",
+      "unpacking"
+    ],
+    "answerMd": "**`*args` colectează argumentele poziționale extra într-un tuple, `**kwargs` pe cele cu nume într-un dict.**\n\n```python\ndef f(a, b=2, *args, c, d=4, **kwargs):\n    print(a, b, args, c, d, kwargs)\n\nf(1, 2, 3, 4, c=5, x=9)   # 1 2 (3, 4) 5 4 {'x': 9}\n```\n\nOrdinea: poziționale → cu default → `*args` → keyword-only → `**kwargs`. Cu `/` și `*` marchezi explicit parametri pozițional-only și keyword-only:\n```python\ndef g(a, /, b, *, c): ...\n```\nLa apel, `*` și `**` despachetează: `f(*lst, **dct)`. Sunt utile pentru wrapper-e și decoratori care transmit argumentele mai departe.",
+    "interviewerNote": "Verifică ordinea parametrilor și folosirea în decoratori/forward de argumente."
+  },
+  {
+    "id": "py-functions-2",
+    "text": "Ce este o funcție lambda și când este potrivit să o folosești?",
+    "category": "py-functions",
+    "difficulty": "easy",
+    "tags": [
+      "lambda",
+      "sorting"
+    ],
+    "answerMd": "**Lambda este o funcție anonimă, limitată la o singură expresie, definită inline.**\n\n```python\nsquare = lambda x: x ** 2\npeople = [(\"Ana\", 30), (\"Ion\", 25)]\npeople.sort(key=lambda p: p[1])\nsorted(words, key=lambda w: (-len(w), w))\n```\n\n- Potrivită pentru funcții scurte, pasate ca argument (`key=`, `map`, `filter`).\n- Nu poate conține instrucțiuni (`return`, atribuiri, `try`), doar o expresie.\n- Dacă logica e complexă sau refolosită, folosește `def` cu nume și docstring (PEP 8 descurajează `f = lambda ...`).\n- Alternativ: `operator.itemgetter(1)` e mai rapid și mai clar decât `lambda p: p[1]`.",
+    "interviewerNote": "Verifică judecata: când lambda ajută și când scade lizibilitatea."
+  },
+  {
+    "id": "py-functions-3",
+    "text": "Ce sunt list/dict/set comprehensions și când le preferi unei bucle?",
+    "category": "py-functions",
+    "difficulty": "easy",
+    "tags": [
+      "comprehension",
+      "list",
+      "dict"
+    ],
+    "answerMd": "**Sunt sintaxă concisă pentru a construi colecții dintr-un iterabil, cu filtrare opțională.**\n\n```python\nsquares = [x**2 for x in range(10)]\nevens   = [x for x in nums if x % 2 == 0]\nlengths = {w: len(w) for w in words}\nunique  = {w.lower() for w in words}\npairs   = [(a, b) for a in A for b in B if a != b]\n```\n\n- Mai rapide și mai lizibile decât `append` într-o buclă pentru transformări simple.\n- Evită-le când logica e complexă sau are efecte secundare – folosește o buclă clară.\n- `[... for ...]` creează lista imediat; `(... for ...)` este generator (leneș) – ideal pentru `sum(x for x in ...)`.\n- Variabila buclei nu scapă în scope-ul exterior (în Python 3).",
+    "interviewerNote": "Verifică stilul idiomatic și diferența listă vs generator expression."
+  },
+  {
+    "id": "py-functions-4",
+    "text": "De ce este periculos să folosești o listă ca valoare implicită a unui parametru? Cum repari?",
+    "category": "py-functions",
+    "difficulty": "medium",
+    "tags": [
+      "default-args",
+      "mutability",
+      "gotcha"
+    ],
+    "answerMd": "**Valorile implicite sunt evaluate o singură dată, la definirea funcției, deci obiectul mutabil este partajat între apeluri.**\n\n```python\ndef add(x, bucket=[]):\n    bucket.append(x)\n    return bucket\n\nadd(1)  # [1]\nadd(2)  # [1, 2]  <- surpriză\n```\n\nCorect – sentinel `None`:\n```python\ndef add(x, bucket=None):\n    if bucket is None:\n        bucket = []\n    bucket.append(x)\n    return bucket\n```\n\n- Același risc pentru `dict`, `set`, obiecte custom.\n- Valorile imutabile (`int`, `str`, `None`, `tuple`) sunt sigure.\n- Pentru cache folosește `functools.lru_cache`, nu un default mutabil.\n- Legat: Python pasează argumentele „by object reference” – mutarea în interior se vede în exterior, reatribuirea nu.",
+    "interviewerNote": "Capcana clasică de interviu; verifică și înțelegerea modelului de pasare a argumentelor.",
+    "followUps": [
+      "Ce se întâmplă dacă reatribui parametrul în funcție în loc să-l modifici?"
+    ]
+  },
+  {
+    "id": "py-functions-5",
+    "text": "Explică regula LEGB și cum folosești `global` și `nonlocal`.",
+    "category": "py-functions",
+    "difficulty": "medium",
+    "tags": [
+      "scope",
+      "legb",
+      "global",
+      "nonlocal"
+    ],
+    "answerMd": "**Python caută un nume în ordinea: Local → Enclosing → Global → Built-in.**\n\n```python\nx = \"global\"\ndef outer():\n    x = \"enclosing\"\n    def inner():\n        nonlocal x          # leagă x din outer\n        x = \"modificat\"\n    inner()\n    return x                # 'modificat'\n```\n\n- Fără `global`/`nonlocal`, o atribuire într-o funcție creează o variabilă *locală*.\n- Citirea unui nume global fără atribuire funcționează; dacă îl atribui oriunde în funcție, e local pe tot corpul → `UnboundLocalError` când îl citești înainte de atribuire.\n- `global x` leagă numele la nivel de modul; folosirea excesivă îngreunează testarea – preferă parametri și return.\n- Comprehension-urile au scope propriu (variabila buclei nu „scapă”).",
+    "interviewerNote": "Verifică dacă înțelege `UnboundLocalError` și scope-ul, nu doar definiția LEGB."
+  },
+  {
+    "id": "py-functions-6",
+    "text": "Ce este o closure și ce se întâmplă în acest caz: `fs = [lambda: i for i in range(3)]; [f() for f in fs]`?",
+    "category": "py-functions",
+    "difficulty": "medium",
+    "tags": [
+      "closures",
+      "late-binding"
+    ],
+    "answerMd": "**Closure = funcție interioară care „își amintește” variabilele din scope-ul exterior chiar după ce acesta s-a încheiat.**\n\n```python\ndef counter():\n    n = 0\n    def inc():\n        nonlocal n\n        n += 1\n        return n\n    return inc\nc = counter(); c(); c()   # 1, 2\n```\n\nÎn exemplul întrebat rezultatul este `[2, 2, 2]`, nu `[0, 1, 2]`: closure-ul captează *variabila* `i`, nu valoarea ei, iar la apel `i` este deja 2 (*late binding*).\n\nFix: leagă valoarea la definire:\n```python\nfs = [lambda i=i: i for i in range(3)]       # default arg\n# sau functools.partial / o funcție factory\n```\nClosure-urile sunt baza decoratorilor și a funcțiilor factory; valorile capturate sunt vizibile în `f.__closure__`.",
+    "interviewerNote": "Verifică înțelegerea late binding – o întrebare frecventă de filtrare."
+  },
+  {
+    "id": "py-functions-7",
+    "text": "Ce sunt generatoarele și cum economisesc memorie față de o listă?",
+    "category": "py-functions",
+    "difficulty": "medium",
+    "tags": [
+      "generators",
+      "iterators",
+      "yield",
+      "memory"
+    ],
+    "answerMd": "**Generatorul este un iterator creat cu `yield` (sau cu o generator expression) care produce valorile leneș, una câte una, păstrând doar starea curentă.**\n\n```python\ndef read_big(path):\n    with open(path, encoding=\"utf-8\") as f:\n        for line in f:\n            yield line.strip()\n\nsquares = (x * x for x in range(10**9))   # nu consumă memorie\ntotal = sum(squares)\n```\n\n- Lista cu 10^9 elemente ocupă gigabytes; generatorul, câțiva octeți.\n- Se consumă o singură dată; după epuizare ridică `StopIteration`.\n- `yield from` deleagă la un sub-generator; `send()` permite comunicare bidirecțională.\n- Folosește-l pentru stream-uri, pipeline-uri de date, fișiere mari. Nu-l folosi când ai nevoie de acces aleator sau `len()`.",
+    "interviewerNote": "Verifică înțelegerea evaluării leneșe și limitările (o singură parcurgere).",
+    "followUps": [
+      "Care este diferența dintre iterable și iterator?"
+    ]
+  },
+  {
+    "id": "py-functions-8",
+    "text": "Care este diferența dintre un iterable și un iterator? Cum implementezi unul?",
+    "category": "py-functions",
+    "difficulty": "medium",
+    "tags": [
+      "iterator",
+      "iterable",
+      "protocol"
+    ],
+    "answerMd": "**Iterable = obiect cu `__iter__()` care returnează un iterator; iterator = obiect cu `__next__()` (și `__iter__()` care returnează `self`).**\n\n```python\nclass Countdown:\n    def __init__(self, n): self.n = n\n    def __iter__(self): return self          # iterator\n    def __next__(self):\n        if self.n <= 0:\n            raise StopIteration\n        self.n -= 1\n        return self.n + 1\n\nlist(Countdown(3))   # [3, 2, 1]\n```\n\n- `for x in obj` apelează `iter(obj)` și apoi `next()` până la `StopIteration`.\n- Lista e iterable, dar nu iterator (poți crea mai mulți iteratori independenți); `iter(lst)` este iterator.\n- Un iterator este epuizabil, un iterable reutilizabil.\n- Cel mai simplu: scrie `__iter__` ca generator cu `yield`.",
+    "interviewerNote": "Verifică protocolul de iterare și deosebirea iterable/iterator."
+  },
+  {
+    "id": "py-functions-9",
+    "text": "Ce este un decorator și cum scrii unul care măsoară timpul de execuție și păstrează metadatele funcției?",
+    "category": "py-functions",
+    "difficulty": "medium",
+    "tags": [
+      "decorators",
+      "functools",
+      "closures"
+    ],
+    "answerMd": "**Decoratorul este o funcție care primește o funcție și returnează alta (de obicei un wrapper), aplicată cu sintaxa `@`.**\n\n```python\nimport functools, time\n\ndef timed(fn):\n    @functools.wraps(fn)           # păstrează __name__, __doc__\n    def wrapper(*args, **kwargs):\n        t0 = time.perf_counter()\n        try:\n            return fn(*args, **kwargs)\n        finally:\n            print(f\"{fn.__name__}: {time.perf_counter()-t0:.4f}s\")\n    return wrapper\n\n@timed\ndef work(n): return sum(range(n))\n```\n\n- `@timed` echivalează cu `work = timed(work)`.\n- Fără `functools.wraps`, `work.__name__` devine `'wrapper'`.\n- Decorator cu parametri = un nivel în plus (factory): `@retry(times=3)`.\n- Se pot decora și clase; decoratorii stivuiți se aplică de jos în sus.\n- Exemple reale: logging, auth, caching (`lru_cache`), retry, rate limit.",
+    "interviewerNote": "Verifică dacă știe `wraps`, `*args/**kwargs` și structura decoratorului cu parametri.",
+    "followUps": [
+      "Cum ai scrie un decorator cu parametri, ex. @retry(times=3)?"
+    ]
+  },
+  {
+    "id": "py-functions-10",
+    "text": "Cum scrii un decorator `retry(times, exceptions)` care funcționează atât pentru funcții sync, cât și async?",
+    "category": "py-functions",
+    "difficulty": "hard",
+    "tags": [
+      "decorators",
+      "async",
+      "advanced"
+    ],
+    "answerMd": "**Ai nevoie de trei niveluri (factory → decorator → wrapper) și de detectarea funcțiilor coroutine cu `inspect.iscoroutinefunction`.**\n\n```python\nimport functools, inspect, asyncio, time\n\ndef retry(times=3, exceptions=(Exception,), delay=0.1):\n    def deco(fn):\n        if inspect.iscoroutinefunction(fn):\n            @functools.wraps(fn)\n            async def awrapper(*a, **kw):\n                for attempt in range(1, times + 1):\n                    try:\n                        return await fn(*a, **kw)\n                    except exceptions:\n                        if attempt == times: raise\n                        await asyncio.sleep(delay * 2 ** attempt)\n            return awrapper\n        @functools.wraps(fn)\n        def wrapper(*a, **kw):\n            for attempt in range(1, times + 1):\n                try:\n                    return fn(*a, **kw)\n                except exceptions:\n                    if attempt == times: raise\n                    time.sleep(delay * 2 ** attempt)\n        return wrapper\n    return deco\n```\n\nPuncte: nu folosi `time.sleep` în async (blochează event loop-ul), backoff exponențial (+ jitter), relansează ultima excepție, nu prinde `Exception` prea larg.",
+    "interviewerNote": "Verifică stăpânirea decoratorilor avansați și a diferenței sync/async."
+  },
+  {
+    "id": "py-functions-11",
+    "text": "Când este recursivitatea potrivită și care sunt limitele ei în Python? Cum optimizezi Fibonacci?",
+    "category": "py-functions",
+    "difficulty": "medium",
+    "tags": [
+      "recursion",
+      "lru-cache",
+      "memoization"
+    ],
+    "answerMd": "**Recursivitatea e potrivită pentru structuri recursive (arbori, grafuri, divide-et-impera), dar CPython nu optimizează tail calls și are o limită de adâncime (~1000).**\n\n```python\nimport sys\nsys.getrecursionlimit()   # 1000 implicit -> RecursionError\n\nfrom functools import lru_cache\n@lru_cache(maxsize=None)\ndef fib(n):\n    return n if n < 2 else fib(n - 1) + fib(n - 2)\n```\n\n- Fibonacci naiv este O(2^n); cu memoization devine O(n) (sau iterativ O(n) timp, O(1) spațiu).\n- Pentru adâncimi mari: transformă în iterație cu stivă explicită.\n- Fiecare apel adaugă un frame pe stivă → memorie.\n- `lru_cache` cere argumente hashable.\n- Alege recursivitate pentru claritate (parcurgere de arbore), iterație pentru performanță/adâncime.",
+    "interviewerNote": "Verifică înțelegerea limitelor CPython și a memoizării."
+  },
+  {
+    "id": "py-oop-1",
+    "text": "Care este diferența dintre metodele de instanță, `@classmethod` și `@staticmethod`?",
+    "category": "py-oop",
+    "difficulty": "easy",
+    "tags": [
+      "class-method",
+      "static-method",
+      "oop"
+    ],
+    "answerMd": "**Metoda de instanță primește `self`, `@classmethod` primește clasa (`cls`), `@staticmethod` nu primește nimic implicit.**\n\n```python\nclass Date:\n    def __init__(self, y, m, d): self.y, self.m, self.d = y, m, d\n\n    def format(self):                  # instanță\n        return f\"{self.y}-{self.m:02}-{self.d:02}\"\n\n    @classmethod\n    def from_string(cls, s):           # constructor alternativ\n        return cls(*map(int, s.split(\"-\")))\n\n    @staticmethod\n    def is_leap(y):                    # utilitar fără stare\n        return y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)\n```\n\n- `classmethod` este util pentru factory methods și funcționează corect cu subclasele (`cls` e subclasa).\n- `staticmethod` e doar o funcție grupată în clasă; nu are acces la `self`/`cls`.\n- Atribute de instanță (în `__init__`) vs atribute de clasă (partajate; pericol dacă sunt mutabile).",
+    "interviewerNote": "Verifică dacă știe cazul de utilizare al `classmethod` ca alternate constructor."
+  },
+  {
+    "id": "py-oop-2",
+    "text": "Cum funcționează moștenirea în Python și ce face `super()`?",
+    "category": "py-oop",
+    "difficulty": "easy",
+    "tags": [
+      "inheritance",
+      "super",
+      "polymorphism"
+    ],
+    "answerMd": "**O subclasă preia atributele și metodele părintelui și le poate suprascrie; `super()` apelează următoarea implementare din MRO, nu neapărat „părintele direct”.**\n\n```python\nclass Animal:\n    def __init__(self, name): self.name = name\n    def speak(self): return \"...\"\n\nclass Dog(Animal):\n    def __init__(self, name, breed):\n        super().__init__(name)\n        self.breed = breed\n    def speak(self): return \"Ham!\"\n```\n\n- Fără `super().__init__()`, inițializarea părintelui nu rulează.\n- Suprascrierea metodelor = polimorfism; Python folosește duck typing, deci moștenirea nu e obligatorie pentru polimorfism.\n- `isinstance(d, Animal)` / `issubclass(Dog, Animal)` verifică ierarhia.\n- Preferă *composition over inheritance* când relația nu e clar „is-a”.",
+    "interviewerNote": "Verifică înțelegerea `super()` și a principiului composition over inheritance."
+  },
+  {
+    "id": "py-oop-3",
+    "text": "Ce sunt metodele dunder (magic) și care sunt cele mai importante? Diferența dintre `__repr__` și `__str__`?",
+    "category": "py-oop",
+    "difficulty": "medium",
+    "tags": [
+      "dunder",
+      "magic-methods",
+      "repr"
+    ],
+    "answerMd": "**Metodele dunder (`__nume__`) sunt hook-uri prin care obiectele tale se integrează cu sintaxa și funcțiile built-in.**\n\n- Construcție: `__new__`, `__init__`\n- Reprezentare: `__repr__` (neambiguă, pentru dezvoltatori, ideal evaluabilă), `__str__` (lizibilă pentru utilizator; fallback pe `__repr__`)\n- Comparare: `__eq__`, `__lt__` (cu `functools.total_ordering`), `__hash__`\n- Container: `__len__`, `__getitem__`, `__iter__`, `__contains__`\n- Operatori: `__add__`, `__mul__`...\n- Apelabil: `__call__`; context manager: `__enter__`/`__exit__`\n- Truthiness: `__bool__`\n\n```python\nclass Vec:\n    def __init__(self, x, y): self.x, self.y = x, y\n    def __repr__(self): return f\"Vec({self.x}, {self.y})\"\n    def __add__(self, o): return Vec(self.x + o.x, self.y + o.y)\n    def __eq__(self, o): return (self.x, self.y) == (o.x, o.y)\n    def __hash__(self): return hash((self.x, self.y))\n```\nRegulă: dacă definești `__eq__`, definește și `__hash__` (altfel obiectul devine unhashable).",
+    "interviewerNote": "Verifică dacă știe legătura `__eq__` ↔ `__hash__` și rolul `__repr__`."
+  },
+  {
+    "id": "py-oop-4",
+    "text": "Ce este un `@property` și de ce l-ai folosi în loc de getter/setter clasice?",
+    "category": "py-oop",
+    "difficulty": "medium",
+    "tags": [
+      "property",
+      "encapsulation",
+      "descriptors"
+    ],
+    "answerMd": "**`@property` expune o metodă ca atribut, permițând validare sau calcul fără a schimba interfața clasei.**\n\n```python\nclass Account:\n    def __init__(self, balance): self._balance = balance\n\n    @property\n    def balance(self): return self._balance\n\n    @balance.setter\n    def balance(self, v):\n        if v < 0: raise ValueError(\"sold negativ\")\n        self._balance = v\n\n    @property\n    def balance_eur(self): return self._balance / 5   # calculat\n```\n\n- Începi cu atribut public; dacă apoi ai nevoie de validare, adaugi property fără a rupe codul existent (de aceea Python nu cere getter/setter din start).\n- Convenția `_x` = „intern”, `__x` = name mangling (nu e securitate reală).\n- Intern, `property` este un *descriptor*.\n- Property read-only: doar getter.",
+    "interviewerNote": "Verifică înțelegerea beneficiului (compatibilitate API) și legătura cu descriptorii."
+  },
+  {
+    "id": "py-oop-5",
+    "text": "Ce oferă `@dataclass` și ce opțiuni importante are?",
+    "category": "py-oop",
+    "difficulty": "medium",
+    "tags": [
+      "dataclass",
+      "oop",
+      "boilerplate"
+    ],
+    "answerMd": "**`@dataclass` generează automat `__init__`, `__repr__`, `__eq__` (și opțional ordonare/hash) pe baza adnotărilor de tip.**\n\n```python\nfrom dataclasses import dataclass, field\n\n@dataclass(frozen=True, order=True, slots=True)\nclass Item:\n    name: str\n    price: float = 0.0\n    tags: tuple[str, ...] = ()\n\n@dataclass\nclass Cart:\n    items: list[Item] = field(default_factory=list)   # NU items: list = []\n\n    def __post_init__(self):\n        if len(self.items) > 100: raise ValueError\n```\n\n- `frozen=True` → imutabil și hashable; `order=True` → comparări; `slots=True` (3.10+) → mai puțină memorie.\n- Câmpurile mutabile cer `default_factory`, altfel `ValueError`.\n- `__post_init__` pentru validare/câmpuri derivate; `InitVar` pentru parametri doar la init.\n- Alternative: `NamedTuple` (imutabil, tuple), `attrs`, Pydantic (validare la runtime pe date externe). Dataclass nu validează tipurile la runtime.",
+    "interviewerNote": "Verifică dacă știe `default_factory` și diferența față de Pydantic."
+  },
+  {
+    "id": "py-oop-6",
+    "text": "Ce este MRO și cum rezolvă Python problema diamantului în moștenirea multiplă?",
+    "category": "py-oop",
+    "difficulty": "hard",
+    "tags": [
+      "mro",
+      "multiple-inheritance",
+      "c3"
+    ],
+    "answerMd": "**MRO (Method Resolution Order) este ordinea în care Python caută o metodă în ierarhie, calculată cu algoritmul C3 linearization.**\n\n```python\nclass A:\n    def hi(self): print(\"A\")\nclass B(A):\n    def hi(self): print(\"B\"); super().hi()\nclass C(A):\n    def hi(self): print(\"C\"); super().hi()\nclass D(B, C): pass\n\nD().hi()          # B, C, A\nD.__mro__         # D, B, C, A, object\n```\n\n- C3 garantează că fiecare clasă apare o singură dată, copiii înaintea părinților și ordinea din `(B, C)` este respectată.\n- `super()` urmează MRO, nu merge direct la părintele static – de aceea A e apelată o singură dată în diamant.\n- Dacă ordinea e imposibil de construit, apare `TypeError`.\n- Practică bună: *mixin*-uri mici, cooperative (`super().__init__(**kwargs)`).",
+    "interviewerNote": "Verifică dacă înțelege că `super()` urmează MRO, nu „părintele”."
+  },
+  {
+    "id": "py-oop-7",
+    "text": "Cum definești o clasă abstractă în Python? Prin ce diferă `abc.ABC` de `typing.Protocol`?",
+    "category": "py-oop",
+    "difficulty": "medium",
+    "tags": [
+      "abc",
+      "interfaces",
+      "protocol"
+    ],
+    "answerMd": "**`ABC` cu `@abstractmethod` impune moștenirea explicită și împiedică instanțierea până când toate metodele abstracte sunt implementate; `Protocol` definește o interfață structurală (duck typing verificat static).**\n\n```python\nfrom abc import ABC, abstractmethod\nfrom typing import Protocol\n\nclass Repo(ABC):\n    @abstractmethod\n    def get(self, id: int): ...\n\nclass SqlRepo(Repo):\n    def get(self, id): ...\n\nclass Closeable(Protocol):\n    def close(self) -> None: ...\n# orice clasă cu close() satisface Closeable, fără moștenire\n```\n\n- ABC: verificare la runtime la instanțiere; permite metode concrete comune.\n- Protocol: verificat de type checker (mypy/pyright); `@runtime_checkable` permite `isinstance`, dar verifică doar existența metodelor.\n- Alege ABC când vrei cod comun și relație explicită; Protocol pentru decuplare și cod terț.",
+    "interviewerNote": "Verifică înțelegerea nominal vs structural typing."
+  },
+  {
+    "id": "py-oop-8",
+    "text": "Ce sunt descriptorii și metaclasele? Dă un caz real pentru fiecare și spune ce face `__slots__`.",
+    "category": "py-oop",
+    "difficulty": "hard",
+    "tags": [
+      "descriptors",
+      "metaclass",
+      "slots"
+    ],
+    "answerMd": "**Descriptor = obiect cu `__get__`/`__set__`/`__delete__` plasat ca atribut de clasă; controlează accesul la atribute. Metaclasă = „clasa unei clase” (de obicei `type`), controlează crearea claselor.**\n\n```python\nclass Positive:\n    def __set_name__(self, owner, name): self.name = \"_\" + name\n    def __get__(self, obj, owner=None):\n        return self if obj is None else getattr(obj, self.name)\n    def __set__(self, obj, v):\n        if v <= 0: raise ValueError\n        setattr(obj, self.name, v)\n\nclass Order:\n    qty = Positive()\n```\n- `property`, `classmethod` și funcțiile (metode legate) sunt descriptori. Un *data descriptor* (are `__set__`) are prioritate față de `__dict__` instanței.\n- Metaclase: ORM-uri, înregistrare automată de plugin-uri (`__init_subclass__` rezolvă deseori mai simplu), validare la definirea clasei. Dacă te întrebi dacă ai nevoie de metaclasă, probabil nu.\n- `__slots__ = (\"a\", \"b\")`: elimină `__dict__` per instanță → memorie mai mică și acces mai rapid, dar nu poți adăuga atribute arbitrare și complică moștenirea multiplă.",
+    "interviewerNote": "Verifică profunzimea modelului de obiecte și judecata (când NU folosești metaclase)."
+  },
+  {
+    "id": "py-internals-1",
+    "text": "Ce înseamnă că un obiect este hashable și de ce contează pentru chei de dicționar și elemente de set?",
+    "category": "py-internals",
+    "difficulty": "medium",
+    "tags": [
+      "hashing",
+      "hashable",
+      "dict"
+    ],
+    "answerMd": "**Un obiect este hashable dacă are un `__hash__()` care nu se schimbă pe durata vieții lui și un `__eq__()` consistent: obiectele egale trebuie să aibă același hash.**\n\n- Dict și set sunt hash tables: hash-ul indică bucket-ul, `__eq__` rezolvă coliziunile → căutare O(1) amortizat.\n- Tipurile imutabile built-in (`int`, `str`, `tuple` de hashables, `frozenset`) sunt hashable; `list`, `dict`, `set` nu (`TypeError: unhashable type`).\n- Dacă hash-ul s-ar schimba după inserare, obiectul „s-ar pierde” în tabel.\n- Clasele custom: implicit hash după identitate; dacă definești `__eq__` fără `__hash__`, `__hash__` devine `None`.\n- Un tuple cu un list înăuntru nu e hashable: `hash((1, [2]))` → `TypeError`.\n\n```python\n@dataclass(frozen=True)\nclass P:\n    x: int\n    y: int      # hashable\n```\nAtenție: hash-ul string-urilor e randomizat între rulări (PYTHONHASHSEED).",
+    "interviewerNote": "Verifică legătura hash/eq/imutabilitate și consecințele practice."
+  },
+  {
+    "id": "py-internals-2",
+    "text": "Cum gestionează CPython memoria? Ce rol au reference counting și garbage collector-ul?",
+    "category": "py-internals",
+    "difficulty": "hard",
+    "tags": [
+      "memory",
+      "gc",
+      "reference-counting"
+    ],
+    "answerMd": "**CPython folosește în principal reference counting, completat cu un garbage collector generațional pentru referințe ciclice.**\n\n- Fiecare obiect are un contor de referințe; când ajunge la 0, memoria se eliberează imediat (deterministic).\n- Ciclurile (`a.ref = b; b.ref = a`) nu ajung la 0 → GC-ul ciclic (modulul `gc`, generații) le detectează periodic.\n- Obiectele tinere sunt verificate mai des; cele care supraviețuiesc sunt promovate.\n- Alocatorul `pymalloc` gestionează obiecte mici în arene/pool-uri.\n- `sys.getrefcount(x)`, `gc.collect()`, `gc.get_stats()` pentru inspecție.\n- Scurgeri de memorie tipice: cache-uri nelimitate, referințe globale, listeners neînlăturați, cicluri.\n\n```python\nimport weakref\ncache = weakref.WeakValueDictionary()   # nu ține obiectele în viață\n```\n`weakref` = referință care nu crește contorul.",
+    "interviewerNote": "Verifică dacă știe că refcount-ul e mecanismul principal și GC-ul tratează ciclurile.",
+    "followUps": [
+      "Cum ai depista o scurgere de memorie într-un serviciu Python?"
+    ]
+  },
+  {
+    "id": "py-internals-3",
+    "text": "Python este tipat static sau dinamic? Ce sunt type hints și ce garanții oferă?",
+    "category": "py-internals",
+    "difficulty": "easy",
+    "tags": [
+      "typing",
+      "dynamic-typing",
+      "type-hints"
+    ],
+    "answerMd": "**Python este tipat dinamic și puternic: tipurile aparțin valorilor, sunt verificate la runtime, și nu există conversii implicite periculoase (`\"1\" + 1` → `TypeError`).**\n\nType hints (PEP 484) sunt adnotări opționale, ignorate la runtime de interpretor:\n```python\ndef avg(xs: list[float]) -> float | None:\n    return sum(xs) / len(xs) if xs else None\n```\n- Verificate static de `mypy`/`pyright`, folosite de IDE, FastAPI, Pydantic, dataclasses.\n- Utile: `X | None`, `Callable`, `TypeVar`/generics, `Literal`, `TypedDict`, `Protocol`, `Self`.\n- Nu protejează la runtime – `avg(\"abc\")` rulează până cade în interior.\n- Beneficii: documentație, refactorizare sigură, mai puține bug-uri, autocompletare.",
+    "interviewerNote": "Verifică distincția dinamic vs slab și înțelegerea faptului că hint-urile nu se aplică la runtime."
+  },
+  {
+    "id": "py-internals-4",
+    "text": "Ce este duck typing și cum îl formalizează `typing.Protocol`?",
+    "category": "py-internals",
+    "difficulty": "medium",
+    "tags": [
+      "duck-typing",
+      "protocol",
+      "typing"
+    ],
+    "answerMd": "**Duck typing: „dacă merge ca o rață și măcăie ca o rață, este rață” – contează ce metode are obiectul, nu clasa lui.**\n\n```python\ndef total(items):\n    return sum(i.price for i in items)   # orice obiect cu .price\n```\nProblema: erorile apar abia la runtime. `Protocol` adaugă verificare statică pentru structură:\n\n```python\nfrom typing import Protocol\n\nclass Priced(Protocol):\n    price: float\n\ndef total(items: list[Priced]) -> float:\n    return sum(i.price for i in items)\n```\n- Nu cere moștenire; clasele terțe se potrivesc automat.\n- `@runtime_checkable` pentru `isinstance` (verifică doar prezența membrilor).\n- Stilul pythonic: EAFP (încearcă și prinde excepția) în loc de `isinstance` peste tot.",
+    "interviewerNote": "Verifică dacă face legătura între duck typing și typing modern."
+  },
+  {
+    "id": "py-internals-5",
+    "text": "Ce sunt `contextvars` și de ce nu ajunge `threading.local` în cod async?",
+    "category": "py-internals",
+    "difficulty": "hard",
+    "tags": [
+      "contextvars",
+      "async",
+      "thread-local"
+    ],
+    "answerMd": "**`contextvars.ContextVar` oferă stare locală contextului de execuție, care urmează fiecare task asyncio, nu doar firul de execuție.**\n\nÎn asyncio, mai multe task-uri rulează pe *același* thread, deci `threading.local` ar partaja valoarea între ele.\n\n```python\nimport contextvars\n\nrequest_id = contextvars.ContextVar(\"request_id\", default=None)\n\nasync def handle(rid):\n    token = request_id.set(rid)\n    try:\n        await work()           # vede request_id\n    finally:\n        request_id.reset(token)\n\nasync def work():\n    print(request_id.get())\n```\n- `asyncio.create_task` copiază contextul curent la creare → izolare între task-uri.\n- Cazuri reale: request id / trace id în logging, utilizatorul curent, tranzacții; folosit de framework-uri ASGI.\n- `asyncio.to_thread` propagă contextul în thread-ul worker.",
+    "interviewerNote": "Verifică înțelegerea modelului de context în async, relevant pentru servicii web."
+  },
+  {
+    "id": "py-internals-6",
+    "text": "Cum se comportă variabilele în Python (nume → obiecte)? De ce `a += [1]` modifică lista originală pasată unei funcții, iar `a = a + [1]` nu?",
+    "category": "py-internals",
+    "difficulty": "medium",
+    "tags": [
+      "immutability",
+      "mutable",
+      "references",
+      "id"
+    ],
+    "answerMd": "**Variabilele sunt nume care referă obiecte; atribuirea leagă numele de un obiect, nu copiază.**\n\n```python\ndef f1(a): a += [1]       # __iadd__ -> modifică pe loc\ndef f2(a): a = a + [1]    # creează listă nouă, leagă doar numele local\n\nx = [0]; f1(x); x   # [0, 1]\ny = [0]; f2(y); y   # [0]\n```\n\n- `+=` apelează `__iadd__`; la `list` face `extend` pe loc, la `tuple`/`int`/`str` (imutabile) creează un obiect nou.\n- Pasarea argumentelor = „call by object reference”: funcția primește referința, deci mutațiile se văd, reatribuirea nu.\n- Capcană celebră: `t = ([1],); t[0] += [2]` modifică lista, dar apoi dă `TypeError` la reatribuirea în tuple – ambele efecte se întâmplă.\n- `id(x)` și `is` arată identitatea.",
+    "interviewerNote": "Verifică modelul mental corect nume/obiect, esențial pentru depanare."
+  },
+  {
+    "id": "py-concurrency-1",
+    "text": "Ce este GIL (Global Interpreter Lock) și cum afectează task-urile CPU-bound și I/O-bound?",
+    "category": "py-concurrency",
+    "difficulty": "easy",
+    "tags": [
+      "gil",
+      "threads",
+      "cpython"
+    ],
+    "answerMd": "**GIL este un lock în CPython care permite ca un singur thread să execute bytecode Python la un moment dat.**\n\n- **CPU-bound** (calcule): thread-urile nu rulează în paralel pe mai multe nuclee → fără accelerare, uneori chiar mai lent din cauza comutărilor.\n- **I/O-bound** (rețea, disc, DB): thread-ul eliberează GIL-ul cât așteaptă I/O → thread-urile sau async dau câștig real.\n- Extensiile C (NumPy etc.) pot elibera GIL-ul în calcule lungi.\n- GIL protejează structurile interne (refcount-ul), nu face codul tău thread-safe: `x += 1` rămâne neatomic, ai nevoie de `Lock`.\n- Python 3.13 are build experimental *free-threaded* (PEP 703, fără GIL); varianta nu este încă cea implicită.",
+    "interviewerNote": "Verifică dacă diferențiază CPU-bound de I/O-bound și știe că GIL nu înseamnă thread-safety.",
+    "followUps": [
+      "Este `counter += 1` thread-safe în prezența GIL?"
+    ]
+  },
+  {
+    "id": "py-concurrency-2",
+    "text": "Cum obții paralelism real pentru task-uri CPU-bound în CPython și ce compromisuri apar?",
+    "category": "py-concurrency",
+    "difficulty": "hard",
+    "tags": [
+      "multiprocessing",
+      "parallelism",
+      "gil"
+    ],
+    "answerMd": "**Folosești procese separate (`multiprocessing` / `ProcessPoolExecutor`), fiecare cu propriul interpretor și propriul GIL.**\n\n```python\nfrom concurrent.futures import ProcessPoolExecutor\n\ndef heavy(n): return sum(i * i for i in range(n))\n\nif __name__ == \"__main__\":\n    with ProcessPoolExecutor() as ex:\n        results = list(ex.map(heavy, [10**7] * 8))\n```\n\nCompromisuri:\n- Pornire mai scumpă, memorie separată per proces.\n- Datele se transmit prin serializare (pickle) → costuri pentru obiecte mari; funcțiile/argumentele trebuie să fie picklable.\n- Comunicare prin `Queue`, `Pipe`, shared memory.\n- Pe Windows/macOS (metoda spawn) e nevoie de `if __name__ == \"__main__\":`.\n\nAlternative: biblioteci native care eliberează GIL (NumPy, Numba, Cython), mutarea codului critic în Rust/C, build free-threaded (3.13+), sau distribuire (Celery, Dask, Ray).",
+    "interviewerNote": "Verifică soluțiile practice și costurile (pickle, memorie)."
+  },
+  {
+    "id": "py-concurrency-3",
+    "text": "Ce sunt coroutinele și `async`/`await`? Când alegi asyncio în loc de thread-uri?",
+    "category": "py-concurrency",
+    "difficulty": "medium",
+    "tags": [
+      "asyncio",
+      "coroutines",
+      "await"
+    ],
+    "answerMd": "**O coroutină (`async def`) este o funcție care poate fi suspendată la `await`, permițând event loop-ului să ruleze alte task-uri pe același thread (multitasking cooperativ).**\n\n```python\nimport asyncio, httpx\n\nasync def fetch(client, url):\n    r = await client.get(url)\n    return r.status_code\n\nasync def main(urls):\n    async with httpx.AsyncClient() as client:\n        return await asyncio.gather(*(fetch(client, u) for u in urls))\n\nasyncio.run(main([\"https://a.io\", \"https://b.io\"]))\n```\n\n- Potrivit pentru mii de operații I/O concurente (HTTP, DB, websockets) cu overhead mic.\n- Nu ajută la CPU-bound; un apel blocant (`time.sleep`, `requests`) înghețează tot loop-ul → folosește `await asyncio.sleep`, `asyncio.to_thread(...)`.\n- Apelul `fetch()` fără `await` doar creează obiectul coroutină.\n- `asyncio.create_task` pornește imediat în fundal; `gather`/`TaskGroup` (3.11+) așteaptă mai multe.",
+    "interviewerNote": "Verifică dacă înțelege caracterul cooperativ și pericolul codului blocant în event loop."
+  },
+  {
+    "id": "py-concurrency-4",
+    "text": "Cum gestionezi erorile și anularea când rulezi mai multe task-uri async? Compară `gather` cu `TaskGroup`.",
+    "category": "py-concurrency",
+    "difficulty": "hard",
+    "tags": [
+      "asyncio",
+      "taskgroup",
+      "cancellation"
+    ],
+    "answerMd": "**`TaskGroup` (3.11+) oferă structured concurrency: dacă un task eșuează, celelalte sunt anulate și excepțiile sunt agregate într-un `ExceptionGroup`.**\n\n```python\nimport asyncio\n\nasync def main():\n    try:\n        async with asyncio.TaskGroup() as tg:\n            t1 = tg.create_task(job(1))\n            t2 = tg.create_task(job(2))\n    except* ValueError as eg:\n        print(\"erori:\", eg.exceptions)\n    else:\n        print(t1.result(), t2.result())\n```\n\n- `gather(*coros)`: implicit propagă prima excepție, dar celelalte task-uri **continuă** să ruleze; cu `return_exceptions=True` primești excepțiile ca rezultate.\n- `TaskGroup` garantează că nu rămân task-uri orfane la ieșirea din bloc.\n- Anulare: `task.cancel()` ridică `CancelledError` în coroutină – nu o înghiți; folosește `try/finally` pentru curățare.\n- Timeout: `asyncio.timeout(5)` (3.11+) sau `wait_for`.\n- Limitează concurența cu `asyncio.Semaphore`, ca să nu inunzi serviciul țintă.",
+    "interviewerNote": "Verifică maturitatea în async: anulare, erori, backpressure."
+  },
+  {
+    "id": "py-concurrency-5",
+    "text": "Ce este un race condition și cum îl previi cu thread-uri în Python? Când folosești `threading` vs `ThreadPoolExecutor`?",
+    "category": "py-concurrency",
+    "difficulty": "medium",
+    "tags": [
+      "threading",
+      "race-condition",
+      "lock"
+    ],
+    "answerMd": "**Race condition = rezultat dependent de ordinea de execuție a thread-urilor, de ex. citire-modificare-scriere neatomică.**\n\n```python\nimport threading\ncounter = 0\nlock = threading.Lock()\n\ndef inc():\n    global counter\n    for _ in range(100_000):\n        with lock:\n            counter += 1       # fără lock, rezultatul poate fi mai mic decât cel așteptat\n```\n\n- `counter += 1` are mai multe instrucțiuni bytecode; GIL-ul nu le face atomice.\n- Instrumente: `Lock`, `RLock`, `Semaphore`, `Event`, `queue.Queue` (thread-safe, pattern producer–consumer).\n- Evită starea partajată mutabilă; preferă mesaje (queue) și imutabilitate.\n- `ThreadPoolExecutor` (concurrent.futures) gestionează un pool și returnează `Future`-uri – mai simplu decât thread-uri manuale pentru I/O-bound.\n- Risc: deadlock când iei lock-uri în ordine diferită.",
+    "interviewerNote": "Verifică dacă înțelege că GIL nu elimină race condition-urile."
+  },
+  {
+    "id": "py-practice-1",
+    "text": "Cum funcționează `try`/`except`/`else`/`finally` și la ce folosește blocul `else`?",
+    "category": "py-practice",
+    "difficulty": "easy",
+    "tags": [
+      "exceptions",
+      "try-except",
+      "finally"
+    ],
+    "answerMd": "**`try` conține codul riscant, `except` tratează erori, `else` rulează doar dacă nu a apărut nicio excepție, `finally` rulează întotdeauna (curățare).**\n\n```python\ntry:\n    f = open(\"data.txt\", encoding=\"utf-8\")\nexcept FileNotFoundError:\n    print(\"fișier lipsă\")\nexcept (PermissionError, IsADirectoryError) as e:\n    print(\"acces:\", e)\nelse:\n    data = f.read()          # doar dacă open a reușit\n    f.close()\nfinally:\n    print(\"gata\")\n```\n\n- `else` ține în `try` doar linia care poate eșua, evitând să prinzi din greșeală erori din restul codului.\n- Prinde excepții **specifice**; `except:` gol sau `except Exception:` generic ascunde bug-uri (`except:` gol prinde chiar și `KeyboardInterrupt`).\n- `raise` simplu re-aruncă; `raise X from e` păstrează cauza.\n- Pentru resurse, preferă `with`.",
+    "interviewerNote": "Verifică dacă folosește excepții specifice și știe rolul lui `else`."
+  },
+  {
+    "id": "py-practice-2",
+    "text": "Ce înseamnă EAFP vs LBYL și când alegi try/except în loc de un `if`?",
+    "category": "py-practice",
+    "difficulty": "medium",
+    "tags": [
+      "eafp",
+      "lbyl",
+      "exceptions"
+    ],
+    "answerMd": "**LBYL (Look Before You Leap) verifică condiția înainte; EAFP (Easier to Ask Forgiveness than Permission) încearcă operația și tratează excepția.**\n\n```python\n# LBYL\nif os.path.exists(p):\n    data = open(p).read()      # race condition: fișierul poate dispărea între cele două linii\n\n# EAFP\ntry:\n    data = open(p).read()\nexcept FileNotFoundError:\n    data = None\n```\n\n- EAFP e pythonic, evită race condition-uri (TOCTOU) și dublarea verificărilor; potrivit când cazul normal e succesul.\n- Dacă eșecul e frecvent, excepțiile sunt mai lente decât un `if` simplu (ex. `if key in d` vs `try d[key]` când cheia lipsește des).\n- LBYL e preferabil pentru validare de intrări și când verificarea e ieftină și clară.\n- Exemplu idiomatic: `d.get(k, default)` sau `getattr(obj, \"x\", None)`.",
+    "interviewerNote": "Verifică judecata și conștientizarea TOCTOU."
+  },
+  {
+    "id": "py-practice-3",
+    "text": "Ce este un context manager și cum scrii unul?",
+    "category": "py-practice",
+    "difficulty": "easy",
+    "tags": [
+      "context-manager",
+      "with",
+      "files"
+    ],
+    "answerMd": "**Context manager garantează inițializarea și curățarea unei resurse, chiar dacă apare o excepție, prin protocolul `__enter__`/`__exit__` și instrucțiunea `with`.**\n\n```python\nwith open(\"f.txt\", encoding=\"utf-8\") as f:\n    data = f.read()          # f se închide automat\n\n# clasă\nclass Timer:\n    def __enter__(self):\n        self.t = time.perf_counter(); return self\n    def __exit__(self, exc_type, exc, tb):\n        print(time.perf_counter() - self.t)\n        return False           # nu înghite excepția\n\n# generator\nfrom contextlib import contextmanager\n@contextmanager\ndef cd(path):\n    old = os.getcwd(); os.chdir(path)\n    try:\n        yield\n    finally:\n        os.chdir(old)\n```\n- `__exit__` returnând `True` suprimă excepția – folosește rar.\n- Cazuri: fișiere, lock-uri, conexiuni DB, tranzacții, `tempfile`, `mock.patch`.\n- `async with` + `__aenter__/__aexit__` pentru resurse async.",
+    "interviewerNote": "Verifică dacă înțelege garanția de curățare și știe `@contextmanager`."
+  },
+  {
+    "id": "py-practice-4",
+    "text": "Cum citești și scrii fișiere în Python și ce avantaje are `pathlib`?",
+    "category": "py-practice",
+    "difficulty": "easy",
+    "tags": [
+      "files",
+      "pathlib",
+      "io"
+    ],
+    "answerMd": "**Folosește `with open(...)` cu encoding explicit, iar pentru căi `pathlib.Path` în loc de concatenare de string-uri.**\n\n```python\nfrom pathlib import Path\n\np = Path(\"data\") / \"users.txt\"\np.parent.mkdir(parents=True, exist_ok=True)\np.write_text(\"ana\\nion\\n\", encoding=\"utf-8\")\ntext = p.read_text(encoding=\"utf-8\")\n\nwith p.open(encoding=\"utf-8\") as f:\n    for line in f:                 # leneș, bun pentru fișiere mari\n        process(line.rstrip())\n\nfor csv in Path(\".\").glob(\"**/*.csv\"): ...\n```\n\n- Moduri: `r`, `w` (suprascrie), `a` (adaugă), `b` (binar), `x` (doar creare).\n- Specifică `encoding=\"utf-8\"` – implicitul depinde de platformă.\n- `pathlib`: portabil Windows/Linux (operatorul `/`), metode `exists()`, `suffix`, `stem`, `iterdir()`, `glob()`.\n- Pentru fișiere uriașe: citire pe linii sau pe chunk-uri, nu `read()` complet.",
+    "interviewerNote": "Verifică practici de bază: with, encoding, pathlib, citire leneșă."
+  },
+  {
+    "id": "py-practice-5",
+    "text": "Care este diferența dintre `import module` și `from module import name`? Ce probleme apar cu `from x import *`?",
+    "category": "py-practice",
+    "difficulty": "medium",
+    "tags": [
+      "imports",
+      "modules",
+      "namespace"
+    ],
+    "answerMd": "**`import module` aduce numele modulului în namespace și accesezi `module.name`; `from module import name` aduce direct `name`.**\n\n```python\nimport math\nmath.sqrt(4)\n\nfrom math import sqrt\nsqrt(4)\n\nfrom os.path import join\nfrom mylib import join      # suprascrie join de mai sus (coliziune)\n```\n\n- `from x import *` poluează namespace-ul, ascunde originea numelor și poate suprascrie nume existente → evită-l (în afară de `__init__.py` cu `__all__`).\n- Folosește alias-uri când e nevoie: `import numpy as np`, `from a import f as a_f`.\n- Modulele sunt încărcate o singură dată și cache-uite în `sys.modules`.\n- **Importuri circulare**: rezolvă prin restructurare, import local în funcție sau extragerea codului comun.\n- Un *package* este un director cu module (`__init__.py` opțional pentru namespace packages).",
+    "interviewerNote": "Verifică înțelegerea namespace-urilor și a capcanelor `import *` și a importurilor circulare."
+  },
+  {
+    "id": "py-practice-6",
+    "text": "Cum testezi cod Python cu `pytest`? Ce sunt fixture-urile, parametrizarea și mocking-ul?",
+    "category": "py-practice",
+    "difficulty": "medium",
+    "tags": [
+      "testing",
+      "pytest",
+      "mocking"
+    ],
+    "answerMd": "**pytest rulează funcții `test_*` cu asserturi simple și oferă fixture-uri, parametrizare și plugin-uri.**\n\n```python\nimport pytest\nfrom unittest.mock import patch\n\n@pytest.fixture\ndef user():\n    return {\"name\": \"Ana\", \"age\": 30}\n\ndef test_name(user):\n    assert user[\"name\"] == \"Ana\"\n\n@pytest.mark.parametrize(\"a,b,expected\", [(1, 2, 3), (0, 0, 0), (-1, 1, 0)])\ndef test_add(a, b, expected):\n    assert add(a, b) == expected\n\ndef test_raises():\n    with pytest.raises(ValueError):\n        parse(\"abc\")\n\ndef test_api():\n    with patch(\"mymod.requests.get\") as m:\n        m.return_value.json.return_value = {\"ok\": True}\n        assert fetch() is True\n```\n\n- Fixture-uri cu `scope` (function/module/session) și `yield` pentru teardown, `tmp_path`, `monkeypatch`.\n- Mock-uiește la granița sistemului (HTTP, DB, timp), nu logica proprie; patch-uiește unde e *folosit* numele.\n- `pytest-cov` pentru coverage, `pytest-asyncio` pentru async.\n- Testele trebuie să fie rapide, independente, deterministe.",
+    "interviewerNote": "Verifică practica reală de testare, nu doar teoria."
+  },
+  {
+    "id": "py-practice-7",
+    "text": "Cum abordezi optimizarea performanței unui program Python lent? Ce măsori și ce tehnici folosești?",
+    "category": "py-practice",
+    "difficulty": "hard",
+    "tags": [
+      "performance",
+      "profiling",
+      "optimization"
+    ],
+    "answerMd": "**Măsoară întâi (profilare), apoi optimizează doar hotspot-urile.**\n\n1. **Profilare**: `cProfile` (`python -m cProfile -s cumtime script.py`), `py-spy` (fără modificare cod), `line_profiler`, `timeit` pentru micro-benchmark; `tracemalloc` pentru memorie.\n2. **Algoritm și structuri de date**: `in` pe `set`/`dict` în loc de `list` (O(1) vs O(n)); evită O(n²); `collections.deque` pentru cozi; `bisect` pe date sortate; `heapq`.\n3. **Idiomuri**: comprehension-uri, `\"\".join(parts)` în loc de `+=` pe string-uri, generatoare pentru date mari, `functools.lru_cache`, variabile locale în bucle fierbinți.\n4. **Vectorizare**: NumPy/pandas în loc de bucle Python.\n5. **Concurență**: async/thread-uri pentru I/O, procese pentru CPU.\n6. **Cod nativ**: Numba, Cython, Rust (PyO3).\n7. **I/O**: batching, caching, conexiuni refolosite.\n\nVerifică după fiecare schimbare cu benchmark; optimizarea prematură strică lizibilitatea.",
+    "interviewerNote": "Verifică metoda (măsurare înainte de optimizare), nu doar o listă de trucuri."
+  },
+  {
+    "id": "py-data-1",
+    "text": "Care este diferența dintre `loc` și `iloc` în pandas și ce bug-uri te ajută să eviți?",
+    "category": "py-data",
+    "difficulty": "easy",
+    "tags": [
+      "pandas",
+      "loc",
+      "iloc"
+    ],
+    "answerMd": "**`loc` selectează după *etichetă* (index/nume coloană), `iloc` după *poziție* întreagă.**\n\n```python\ndf = pd.DataFrame({\"a\": [10, 20, 30]}, index=[5, 6, 7])\ndf.loc[5, \"a\"]       # rândul cu eticheta 5 -> 10\ndf.iloc[0, 0]        # primul rând -> 10\ndf.loc[5:6]          # slice pe etichetă: capătul 6 este inclus\ndf.iloc[0:2]         # slice pe poziție: capătul drept exclus\ndf.loc[df[\"a\"] > 15, \"a\"] = 0     # atribuire sigură cu mască\n```\n\n- `df[5]` e ambiguu (coloană sau rând?) – evită-l.\n- După filtrare sau sortare indexul nu mai e 0..n-1, deci folosirea pozițiilor ca etichete dă rezultate greșite; `iloc` rămâne stabil pe poziții.\n- Atribuirea înlănțuită `df[mask][\"a\"] = 0` poate lucra pe o copie (SettingWithCopyWarning); folosește `loc`.",
+    "interviewerNote": "Verifică dacă știe capcana slice-urilor inclusive și atribuirea cu `loc`."
+  },
+  {
+    "id": "py-data-2",
+    "text": "Cum filtrezi un DataFrame pentru rândurile în care o coloană depășește un prag și cum combini condiții?",
+    "category": "py-data",
+    "difficulty": "easy",
+    "tags": [
+      "pandas",
+      "filtering",
+      "dataframe"
+    ],
+    "answerMd": "**Folosești o mască booleană.**\n\n```python\nhigh = df[df[\"score\"] > 0.8]\n\n# condiții multiple: paranteze și operatori &, |, ~ (nu and/or/not)\nsel = df[(df[\"score\"] > 0.8) & (df[\"label\"] == \"cat\")]\n\ndf.query(\"score > 0.8 and label == 'cat'\")\ndf[df[\"label\"].isin([\"cat\", \"dog\"])]\ndf[df[\"name\"].str.contains(\"ana\", case=False, na=False)]\ndf.loc[df[\"score\"] > 0.8, [\"id\", \"label\"]]    # filtru + selecție coloane\n```\n\n- `and`/`or` dau eroare cu Series („truth value is ambiguous”); folosește `&`, `|` cu paranteze.\n- Valorile lipsă: `df[\"x\"].isna()`; comparațiile cu NaN dau `False`.\n- Dacă modifici ulterior rezultatul filtrat, folosește `.copy()`.",
+    "interviewerNote": "Verifică operațiile de bază și capcana `&` vs `and`."
+  },
+  {
+    "id": "py-data-3",
+    "text": "Cum faci agregări cu `groupby` în pandas și care este diferența dintre `agg`, `transform` și `apply`?",
+    "category": "py-data",
+    "difficulty": "medium",
+    "tags": [
+      "pandas",
+      "groupby",
+      "aggregation"
+    ],
+    "answerMd": "**`groupby` împarte datele pe chei, aplică o funcție pe fiecare grup și combină rezultatele (split–apply–combine).**\n\n```python\ndf.groupby(\"city\")[\"sales\"].sum()\ndf.groupby(\"city\").agg(total=(\"sales\", \"sum\"), avg=(\"sales\", \"mean\"), n=(\"id\", \"count\"))\n\n# transform: rezultat cu aceeași formă ca intrarea\ndf[\"pct\"] = df[\"sales\"] / df.groupby(\"city\")[\"sales\"].transform(\"sum\")\n\n# apply: funcție arbitrară pe fiecare grup (mai lent)\ndf.groupby(\"city\").apply(lambda g: g.nlargest(2, \"sales\"))\n```\n\n- `agg` → un rând per grup; `transform` → același număr de rânduri (ex. normalizare pe grup, umplere de NaN cu media grupului); `apply` → cel mai flexibil, dar mai lent.\n- `as_index=False` sau `reset_index()` pentru a păstra cheia ca coloană.\n- `pivot_table` și `merge`/`join` pentru reshape și combinări de tabele.",
+    "interviewerNote": "Verifică înțelegerea split-apply-combine și diferența transform/agg."
+  },
+  {
+    "id": "py-data-4",
+    "text": "Ce este vectorizarea și broadcasting-ul în NumPy și de ce sunt mai rapide decât buclele Python?",
+    "category": "py-data",
+    "difficulty": "medium",
+    "tags": [
+      "numpy",
+      "broadcasting",
+      "vectorization"
+    ],
+    "answerMd": "**Vectorizarea înseamnă operații pe array-uri întregi executate în cod C optimizat, fără buclă Python; broadcasting-ul permite operații între array-uri de forme diferite fără a copia datele.**\n\n```python\nimport numpy as np\na = np.arange(1_000_000)\nb = a * 2 + 1                  # de zeci de ori mai rapid decât o buclă Python\n\nM = np.ones((3, 4))\nv = np.array([1, 2, 3, 4])\nM + v                          # v e \"întins\" pe fiecare rând -> forma (3, 4)\n\ncol = np.array([[1], [2], [3]])\ncol + v                        # (3,1) + (4,) -> (3,4)\n```\n\nRegula broadcasting: formele se aliniază de la dreapta; dimensiunile trebuie să fie egale sau una dintre ele să fie 1.\n\n- Avantaje: memorie contiguă, tip omogen (`dtype`), SIMD, fără overhead de obiecte Python.\n- Atenție: slicing-ul returnează *view* (modificarea afectează originalul); `copy()` dacă ai nevoie de independență.\n- Boolean indexing: `a[a > 5]`; `axis` controlează reducerea (`sum(axis=0)`).",
+    "interviewerNote": "Verifică înțelegerea modelului NumPy (view vs copy, broadcasting)."
+  },
+  {
+    "id": "py-data-5",
+    "text": "Cum tratezi valorile lipsă și îmbini două DataFrame-uri mari eficient în pandas? Ce capcane există?",
+    "category": "py-data",
+    "difficulty": "hard",
+    "tags": [
+      "pandas",
+      "missing-data",
+      "merge",
+      "performance"
+    ],
+    "answerMd": "**Mai întâi înțelegi *de ce* lipsesc datele, apoi alegi strategia; la merge validezi cheile.**\n\nValori lipsă:\n```python\ndf.isna().mean()                         # procent lipsă per coloană\ndf.dropna(subset=[\"target\"])             # elimină rândurile fără țintă\ndf[\"age\"] = df[\"age\"].fillna(df[\"age\"].median())\ndf[\"x\"] = df.groupby(\"city\")[\"x\"].transform(lambda s: s.fillna(s.median()))\n```\n- În ML calculează valorile de umplere doar pe train (altfel *data leakage*).\n\nMerge:\n```python\nout = left.merge(right, on=\"id\", how=\"left\", validate=\"m:1\", indicator=True)\n```\n- `validate=\"m:1\"` prinde chei duplicate care ar multiplica rândurile; `indicator` arată nepotrivirile.\n- Capcane: tipuri diferite pe cheie (int vs str), coloane suprapuse (`suffixes`), `NaN` în chei.\n- Performanță: `dtype` potrivit (`category`, `int32`), citire pe chunk-uri, format Parquet, evită `apply`/`iterrows` pe rânduri în favoarea operațiilor vectorizate; pentru volume foarte mari: Polars sau Dask.",
+    "interviewerNote": "Verifică experiența practică: leakage, validare la merge, performanță."
+  },
+  {
+    "id": "py-coding-1",
+    "text": "Rotește un array la dreapta cu K poziții (ex. `[1,2,3,4,5]`, K=2 → `[4,5,1,2,3]`). Scrie funcția și spune complexitatea.",
+    "category": "py-coding",
+    "difficulty": "easy",
+    "tags": [
+      "arrays",
+      "rotation",
+      "slicing"
+    ],
+    "answerMd": "**Observația cheie: rotirea cu K echivalează cu rotirea cu `K % n`, iar rezultatul este ultimele K elemente urmate de restul.**\n\n```python\ndef rotate_right(arr, k):\n    if not arr:\n        return []\n    k %= len(arr)\n    return arr[-k:] + arr[:-k] if k else arr[:]\n\nrotate_right([1, 2, 3, 4, 5], 2)    # [4, 5, 1, 2, 3]\nrotate_right([1, 2, 3], 7)          # [3, 1, 2]  (7 % 3 = 1)\n```\n\n- Atenție la `k = 0`: `arr[-0:]` este întreaga listă, de aceea tratăm cazul separat.\n- Complexitate: **O(n)** timp, **O(n)** spațiu suplimentar.\n- Variantă in-place cu O(1) spațiu: inversezi tot array-ul, apoi primele K și restul de n-K elemente.\n- Alternativ: `collections.deque(arr)` și `.rotate(k)` (rotește la dreapta pentru k pozitiv).",
+    "interviewerNote": "Verifică tratarea cazurilor limită (k > n, listă goală, k=0) și cunoașterea variantei in-place.",
+    "followUps": [
+      "Cum o faci in-place în O(1) spațiu?"
+    ]
+  },
+  {
+    "id": "py-coding-2",
+    "text": "Scrie `process_text(text)` care returnează cuvântul cel mai frecvent, numărul de cuvinte unice și lista cuvintelor unice sortate după lungime descrescătoare, apoi alfabetic. Ignoră punctuația și majusculele.",
+    "category": "py-coding",
+    "difficulty": "medium",
+    "tags": [
+      "strings",
+      "dict",
+      "counter"
+    ],
+    "answerMd": "**Tokenizezi cu regex, lowercase, numeri cu `Counter`, sortezi cu cheie compusă.**\n\n```python\nimport re\nfrom collections import Counter\n\ndef process_text(text):\n    words = re.findall(r\"[\\w']+\", text.lower())\n    if not words:\n        return None, 0, []\n    counts = Counter(words)\n    # la egalitate de frecvență alegem alfabetic (determinist)\n    top = min(counts, key=lambda w: (-counts[w], w))\n    by_len = sorted(counts, key=lambda w: (-len(w), w))\n    return top, len(counts), by_len\n\nprocess_text(\"The cat and the dog. The END, and the cat!\")\n# ('the', 5, ['and', 'cat', 'dog', 'end', 'the'])\n```\n\n- Complexitate: **O(n)** pentru numărare + **O(u log u)** pentru sortare, u = cuvinte unice.\n- `\\w` acoperă și diacriticele și cifrele (Unicode) – mai sigur decât `[a-z]`.\n- Discută: egalități de frecvență, text gol, apostrof, și variantele `dict.get(w, 0) + 1` vs `defaultdict(int)` vs `Counter`.",
+    "interviewerNote": "Verifică folosirea `Counter`, sortarea cu cheie compusă și tratarea cazurilor limită."
+  },
+  {
+    "id": "py-coding-3",
+    "text": "Scrie `evaluate_classifier(actual, predicted)` pentru etichete binare 0/1: returnează acuratețea, numărul de false positives, false negatives și indicii predicțiilor greșite.",
+    "category": "py-coding",
+    "difficulty": "easy",
+    "tags": [
+      "lists",
+      "classification",
+      "metrics"
+    ],
+    "answerMd": "**O singură parcurgere cu `zip`, validând lungimile.**\n\n```python\ndef evaluate_classifier(actual, predicted):\n    if len(actual) != len(predicted):\n        raise ValueError(\"listele trebuie să aibă aceeași lungime\")\n    fp = fn = 0\n    errors = []\n    for i, (a, p) in enumerate(zip(actual, predicted)):\n        if a != p:\n            errors.append(i)\n            if p == 1 and a == 0:\n                fp += 1\n            elif p == 0 and a == 1:\n                fn += 1\n    n = len(actual)\n    accuracy = (n - len(errors)) / n if n else 0.0\n    return {\"accuracy\": accuracy, \"false_positives\": fp,\n            \"false_negatives\": fn, \"error_indices\": errors}\n\nevaluate_classifier([1, 0, 1, 1, 0], [1, 1, 0, 1, 0])\n# {'accuracy': 0.6, 'false_positives': 1, 'false_negatives': 1, 'error_indices': [1, 2]}\n```\n\n- Complexitate: **O(n)** timp, **O(e)** spațiu pentru e erori.\n- Gestionează listele goale (evită împărțirea la zero).\n- Extindere: precision = TP/(TP+FP), recall = TP/(TP+FN); acuratețea singură înșală pe date dezechilibrate.",
+    "interviewerNote": "Verifică înțelegerea FP/FN, validarea intrării și atenția la împărțirea la zero."
+  },
+  {
+    "id": "py-coding-4",
+    "text": "Scrie `analyze_confidence_scores(predictions, threshold)`, unde `predictions` este o listă de `(label, score)`: returnează etichetele cu scor peste prag, scorul mediu (2 zecimale) și perechea `(label, score)` cu scorul maxim.",
+    "category": "py-coding",
+    "difficulty": "medium",
+    "tags": [
+      "lists",
+      "tuples",
+      "aggregation"
+    ],
+    "answerMd": "**O singură trecere: colectezi etichetele, însumezi scorurile și ții evidența maximului.**\n\n```python\ndef analyze_confidence_scores(predictions, threshold=0.8):\n    if not predictions:\n        return {\"high_confidence\": [], \"average\": 0.0, \"max\": None}\n    high, total = [], 0.0\n    best = predictions[0]\n    for label, score in predictions:\n        total += score\n        if score > threshold:\n            high.append(label)\n        if score > best[1]:\n            best = (label, score)\n    return {\"high_confidence\": high,\n            \"average\": round(total / len(predictions), 2),\n            \"max\": best}\n\nanalyze_confidence_scores([(\"cat\", 0.95), (\"dog\", 0.60), (\"bird\", 0.88)], 0.8)\n# {'high_confidence': ['cat', 'bird'], 'average': 0.81, 'max': ('cat', 0.95)}\n```\n\n- Complexitate: **O(n)** timp, **O(h)** spațiu extra pentru h etichete peste prag.\n- Alternativ: `max(predictions, key=lambda p: p[1])` (clar, dar încă o trecere).\n- Discută: prag strict vs inclusiv (`>` vs `>=`), listă goală, scoruri egale la maxim (primul câștigă) și faptul că scorurile brute ale unui model nu sunt automat probabilități calibrate.",
+    "interviewerNote": "Verifică disciplina pe cazuri limită și singura trecere; ocazie pentru discuție despre calibrare."
+  },
+  {
+    "id": "py-coding-5",
+    "text": "Scrie `sentiment(text)` care numără cuvintele pozitive și negative dintr-o listă fixă și returnează `'positive'`, `'negative'` sau `'neutral'`, indiferent de majuscule și punctuație.",
+    "category": "py-coding",
+    "difficulty": "easy",
+    "tags": [
+      "strings",
+      "sentiment",
+      "sets"
+    ],
+    "answerMd": "**Normalizezi textul, tokenizezi și compari numărul de potriviri; seturile dau căutare O(1).**\n\n```python\nimport re\n\nPOSITIVE = {\"good\", \"great\", \"excellent\", \"happy\", \"love\"}\nNEGATIVE = {\"bad\", \"terrible\", \"awful\", \"sad\", \"hate\"}\n\ndef sentiment(text):\n    words = re.findall(r\"[a-z']+\", text.lower())\n    pos = sum(w in POSITIVE for w in words)\n    neg = sum(w in NEGATIVE for w in words)\n    if pos > neg:\n        return \"positive\"\n    if neg > pos:\n        return \"negative\"\n    return \"neutral\"\n\nsentiment(\"I LOVE this, it's great!\")             # positive\nsentiment(\"Bad, bad service... but good food\")    # negative\n```\n\n- Complexitate: **O(n)** în numărul de cuvinte.\n- De ce `set` și nu `list` pentru vocabular: `in` este O(1) vs O(m).\n- Limite: nu tratează negarea („not good”), sarcasmul sau flexiunea; pentru aplicații reale folosești un model (TF-IDF + clasificator sau un transformer).",
+    "interviewerNote": "Verifică normalizarea textului, alegerea structurii de date și conștientizarea limitelor abordării."
+  },
+  {
+    "id": "py-coding-6",
+    "text": "Calculează suma diagonalei secundare (anti-diagonala) a unei matrice pătrate n×n și spune complexitatea.",
+    "category": "py-coding",
+    "difficulty": "medium",
+    "tags": [
+      "matrix",
+      "indexing",
+      "sum"
+    ],
+    "answerMd": "**Elementele diagonalei secundare sunt cele cu `j = n - 1 - i`.**\n\n```python\ndef secondary_diagonal_sum(m):\n    n = len(m)\n    if any(len(row) != n for row in m):\n        raise ValueError(\"matricea trebuie să fie pătrată\")\n    return sum(m[i][n - 1 - i] for i in range(n))\n\nsecondary_diagonal_sum([[1, 2, 3],\n                        [4, 5, 6],\n                        [7, 8, 9]])   # 3 + 5 + 7 = 15\n```\n\n- Complexitate: **O(n)** timp (doar n elemente, nu n²), **O(1)** spațiu.\n- Pentru diagonala principală: `m[i][i]`; dacă n e impar, elementul central aparține ambelor diagonale (scazi-l o dată dacă aduni ambele sume).\n- Cu NumPy: `np.fliplr(a).trace()`.",
+    "interviewerNote": "Verifică indexarea corectă și faptul că nu face o parcurgere inutilă O(n²)."
+  },
+  {
+    "id": "py-coding-7",
+    "text": "Dat un array de întregi și un `k`, găsește lungimea minimă a unui subarray contiguu care conține cel puțin `k` valori distincte; returnează -1 dacă nu există.",
+    "category": "py-coding",
+    "difficulty": "hard",
+    "tags": [
+      "sliding-window",
+      "hashmap",
+      "arrays"
+    ],
+    "answerMd": "**Sliding window cu hartă de frecvențe: extinzi dreapta, iar când ai ≥ k valori distincte restrângi stânga cât timp condiția rămâne adevărată, actualizând minimul.**\n\n```python\nfrom collections import defaultdict\n\ndef min_subarray_k_distinct(arr, k):\n    if k <= 0:\n        return 0\n    freq = defaultdict(int)\n    distinct = 0\n    best = float(\"inf\")\n    left = 0\n    for right, x in enumerate(arr):\n        if freq[x] == 0:\n            distinct += 1\n        freq[x] += 1\n        while distinct >= k:\n            best = min(best, right - left + 1)\n            y = arr[left]\n            freq[y] -= 1\n            if freq[y] == 0:\n                distinct -= 1\n            left += 1\n    return best if best != float(\"inf\") else -1\n\nmin_subarray_k_distinct([1, 2, 2, 3, 1], 3)   # 3  (subarray-ul [2, 3, 1])\nmin_subarray_k_distinct([1, 1, 1], 2)          # -1\n```\n\n- De ce funcționează: pentru fiecare `right`, cel mai mic `left` valid doar crește (monotonie), deci fiecare element intră și iese o singură dată.\n- Complexitate: **O(n)** timp, **O(d)** spațiu (d valori distincte).\n- Cazuri limită: `k <= 0`, `k` mai mare decât numărul de valori distincte din array, array gol.\n- Forța brută verifică toate subarray-urile: O(n²) sau O(n³).",
+    "interviewerNote": "Verifică recunoașterea tiparului sliding window și analiza corectă a complexității amortizate.",
+    "followUps": [
+      "Cum se schimbă problema pentru „exact k” valori distincte?"
+    ]
+  },
+  {
+    "id": "py-coding-8",
+    "text": "Câte moduri există de a obține greutatea totală W folosind obiecte cu greutățile 1..k (fiecare greutate poate fi folosită de oricâte ori, ordinea nu contează)? Returnează rezultatul modulo 1_000_000_007.",
+    "category": "py-coding",
+    "difficulty": "hard",
+    "tags": [
+      "dynamic-programming",
+      "knapsack",
+      "modulo"
+    ],
+    "answerMd": "**Este problema „coin change – numărarea combinațiilor” (unbounded knapsack): DP unidimensional în care parcurgi fiecare greutate în bucla exterioară.**\n\n```python\nMOD = 1_000_000_007\n\ndef count_ways(W, k):\n    dp = [0] * (W + 1)\n    dp[0] = 1                      # o singură metodă de a obține 0: nu alegi nimic\n    for w in range(1, k + 1):      # fiecare tip de greutate, o singură dată în exterior\n        for t in range(w, W + 1):\n            dp[t] = (dp[t] + dp[t - w]) % MOD\n    return dp[W]\n\ncount_ways(4, 2)    # 3  ->  {1+1+1+1, 1+1+2, 2+2}\ncount_ways(5, 5)    # 7  (partițiile lui 5)\n```\n\n- `dp[t]` = numărul de combinații care dau suma `t` folosind greutățile procesate până acum.\n- Ordinea buclelor contează: greutăți în exterior = combinații (ordinea ignorată); suma în exterior ar număra *secvențe* (ordinea contează).\n- Complexitate: **O(W·k)** timp, **O(W)** spațiu.\n- Modulul se aplică la fiecare adunare ca numerele să rămână mici.\n- Cazuri: `W = 0` → 1; `k = 0` și `W > 0` → 0.",
+    "interviewerNote": "Verifică recunoașterea DP-ului și, mai ales, înțelegerea ordinii buclelor (combinații vs permutări).",
+    "followUps": [
+      "Cum se schimbă bucla dacă ordinea alegerii contează?"
+    ]
+  }
+]

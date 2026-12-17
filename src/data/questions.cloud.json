@@ -1,0 +1,564 @@
+[
+  {
+    "id": "docker-1",
+    "category": "docker",
+    "difficulty": "easy",
+    "tags": [
+      "docker",
+      "image",
+      "container"
+    ],
+    "text": "Care este diferența dintre o imagine Docker și un container?",
+    "answerMd": "O imagine este un șablon read-only, imuabil, cu sistemul de fișiere și metadatele aplicației; un container este o instanță în execuție a unei imagini.\n\n- Imaginea e formată din layere stivuite, partajate între imagini; se construiește o dată (`docker build`) și se distribuie printr-un registry.\n- Containerul adaugă peste imagine un layer subțire **writable** și un proces izolat (namespaces + cgroups). Când e șters, datele din acel layer se pierd, de aceea datele persistente merg în volume.\n- Din aceeași imagine pornești oricâte containere, cu configurări diferite.\n- Analogie: imaginea e clasa, containerul e obiectul.\n\nExemplu: construiesc o dată imaginea serviciului FastAPI și o rulez identic în dev, staging și producție, schimbând doar configurația la pornire.",
+    "interviewerNote": "Verifică dacă înțelege modelul imuabil imagine/instanță și rolul layerului writable.",
+    "followUps": [
+      "Unde ajung datele scrise într-un container și cum le păstrezi?"
+    ]
+  },
+  {
+    "id": "docker-2",
+    "category": "docker",
+    "difficulty": "easy",
+    "tags": [
+      "docker",
+      "vm",
+      "isolation"
+    ],
+    "text": "Prin ce diferă un container Docker de o mașină virtuală?",
+    "answerMd": "Containerul partajează kernelul sistemului gazdă și izolează doar procesele, VM-ul rulează un sistem de operare complet peste un hypervisor.\n\n- **Container**: pornire în secunde sau mai puțin, zeci de MB, densitate mare pe același host; izolare prin namespaces (procese, rețea, filesystem) și limitare de resurse prin cgroups.\n- **VM**: kernel propriu, imagine de GB, pornire în minute, izolare mai puternică (frontieră hardware/hypervisor).\n- Containerele rulează doar kernelul gazdei (un container Linux nu rulează nativ pe kernel Windows).\n- Alegere: containere pentru microservicii și deploy rapid; VM când ai nevoie de izolare puternică între clienți (multi-tenant nesigur) sau de alt kernel.\n\nÎn practică se combină: containere rulate pe VM-uri din cloud.",
+    "interviewerNote": "Urmărește dacă candidatul înțelege kernelul partajat și implicațiile de izolare, nu doar „e mai ușor”.",
+    "followUps": [
+      "De ce un container nu este un sandbox de securitate perfect?"
+    ]
+  },
+  {
+    "id": "docker-3",
+    "category": "docker",
+    "difficulty": "easy",
+    "tags": [
+      "docker",
+      "dockerfile",
+      "layers"
+    ],
+    "text": "Cum scrii un Dockerfile pentru un serviciu FastAPI și cum folosești eficient cache-ul de layere?",
+    "answerMd": "Fiecare instrucțiune creează un layer, iar Docker reutilizează din cache layerele neschimbate; deci pui întâi ce se schimbă rar (dependențele) și abia apoi codul.\n\n```dockerfile\nFROM python:3.12-slim\nWORKDIR /app\nCOPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\nCOPY . .\nRUN useradd -m app && chown -R app /app\nUSER app\nCMD [\"uvicorn\", \"main:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]\n```\n\n- Dacă aș copia tot codul înainte de `pip install`, orice modificare ar invalida cache-ul și ar reinstala dependențele.\n- Folosesc imagine `slim`, un `.dockerignore` (`.git`, `.venv`, `__pycache__`) și rulez ca utilizator non-root.\n- Forma exec a lui `CMD` (listă JSON) face ca uvicorn să primească semnalele SIGTERM direct.",
+    "interviewerNote": "Verifică ordinea instrucțiunilor, cache-ul de layere și igiena de bază (non-root, .dockerignore).",
+    "followUps": [
+      "Care e diferența dintre CMD și ENTRYPOINT?",
+      "De ce e importantă forma exec la CMD?"
+    ]
+  },
+  {
+    "id": "docker-4",
+    "category": "docker",
+    "difficulty": "medium",
+    "tags": [
+      "docker",
+      "multi-stage",
+      "image-size"
+    ],
+    "text": "Ce este un build multi-stage și ce problemă rezolvă?",
+    "answerMd": "Un build multi-stage folosește mai multe instrucțiuni `FROM` în același Dockerfile și copiază în imaginea finală doar artefactele necesare, lăsând în urmă toolchain-ul de build.\n\n```dockerfile\nFROM python:3.12 AS builder\nRUN pip wheel --wheel-dir /wheels -r requirements.txt\n\nFROM python:3.12-slim\nCOPY --from=builder /wheels /wheels\nRUN pip install --no-cache-dir /wheels/*\nCOPY . /app\n```\n\n- Imaginea finală e mai mică (fără compilatoare, headere, cache de pip), deci pull mai rapid și suprafață de atac mai mică.\n- Secretele sau tool-urile folosite doar la build nu ajung în imaginea livrată.\n- Poți avea ținte separate (`--target test`) pentru rularea testelor în același Dockerfile.\n- Util mai ales pentru pachete cu extensii native (numpy, psycopg) care cer compilator.",
+    "interviewerNote": "Vrea să vadă că știe de ce imaginea de producție trebuie să fie minimală și cum se obține asta.",
+    "followUps": [
+      "Cum verifici ce layere fac imaginea mare?"
+    ]
+  },
+  {
+    "id": "docker-5",
+    "category": "docker",
+    "difficulty": "medium",
+    "tags": [
+      "docker",
+      "env-vars",
+      "build-vs-runtime"
+    ],
+    "text": "Variabilă de mediu la runtime versus valoare „arsă” în imagine la build: care e diferența și de ce contează?",
+    "answerMd": "Imaginea trebuie să fie aceeași în toate mediile; ce diferă (URL de bază de date, chei API, nivel de log) se injectează la pornirea containerului, nu la build.\n\n- `ENV` și `ARG` din Dockerfile rămân în layere și în metadate: oricine are imaginea le poate citi cu `docker history` / `docker inspect`. Deci niciodată secrete acolo.\n- La runtime: `docker run -e DATABASE_URL=...`, `--env-file`, sau `environment:` în Compose/Kubernetes. Aceeași imagine merge apoi în dev, staging și producție, fără rebuild.\n- Rebuild per mediu = artefacte diferite între ce ai testat și ce rulezi, plus risc de scurgere de secrete.\n- Pentru secrete reale folosesc un secret manager sau secrete montate (vezi secrets-config); pentru build-time secrets, `RUN --mount=type=secret`.\n\nRegula: *build once, configure at deploy*.",
+    "interviewerNote": "Testează principiul build once / deploy anywhere și conștientizarea că ENV/ARG sunt vizibile în imagine.",
+    "followUps": [
+      "Ce se întâmplă dacă pui o cheie API într-un ARG?"
+    ]
+  },
+  {
+    "id": "docker-6",
+    "category": "docker",
+    "difficulty": "hard",
+    "tags": [
+      "docker",
+      "networking",
+      "volumes",
+      "debugging"
+    ],
+    "text": "Containerul tău FastAPI pornește, dar nu e accesibil din exterior și pierde datele la restart. Cum diagnostichezi și rezolvi?",
+    "answerMd": "Două probleme separate: binding/publicare de port și persistență.\n\n**Accesibilitate**\n- Aplicația trebuie să asculte pe `0.0.0.0`, nu pe `127.0.0.1` (localhost-ul containerului e propriul lui loopback).\n- Portul trebuie publicat: `-p 8000:8000` (sau `ports:` în Compose). `EXPOSE` doar documentează.\n- Verific: `docker logs`, `docker port`, `docker exec ... curl localhost:8000/health`, apoi din host. Între containere folosesc rețeaua user-defined și numele serviciului ca hostname, nu `localhost`.\n\n**Persistență**\n- Layerul writable dispare odată cu containerul. Datele merg în **volume** (`-v pgdata:/var/lib/postgresql/data`) sau bind mounts pentru dev.\n- Mai bine: aplicația stateless; starea în baza de date/object storage, nu pe disc local.\n\n**Altele**: containerul care iese imediat → `docker ps -a`, cod de ieșire, `docker logs`; OOMKilled → limite de memorie (`--memory`).",
+    "interviewerNote": "Caută o metodă de depanare sistematică și înțelegerea rețelei și a stocării containerelor, nu comenzi memorate.",
+    "followUps": [
+      "Cum limitezi CPU și memoria unui container?",
+      "Când alegi volume în loc de bind mounts?"
+    ]
+  },
+  {
+    "id": "kubernetes-1",
+    "category": "kubernetes",
+    "difficulty": "easy",
+    "tags": [
+      "kubernetes",
+      "pod",
+      "basics"
+    ],
+    "text": "Ce este un Pod în Kubernetes și de ce nu rulezi containere direct?",
+    "answerMd": "Podul este cea mai mică unitate deployabilă: unul sau mai multe containere care împart rețea (aceeași adresă IP, `localhost`) și volume și sunt programate împreună pe același nod.\n\n- Majoritatea podurilor au un singur container; mai multe doar pentru modelul **sidecar** (ex. proxy de log sau service mesh lângă aplicație).\n- Podurile sunt **efemere**: dacă mor, nu sunt recreate de ele însele și IP-ul lor se schimbă.\n- De aceea nu creezi pod-uri „goale”: folosești un **Deployment** (prin ReplicaSet), care menține numărul dorit de replici și face rolling update.\n\nExemplu: serviciul FastAPI rulează în 3 poduri gestionate de un Deployment, iar un Service le expune sub un nume stabil.",
+    "interviewerNote": "Verifică vocabularul de bază K8s și ideea de unitate efemeră gestionată de un controller.",
+    "followUps": [
+      "Când folosești un sidecar?"
+    ]
+  },
+  {
+    "id": "kubernetes-2",
+    "category": "kubernetes",
+    "difficulty": "easy",
+    "tags": [
+      "kubernetes",
+      "deployment",
+      "rolling-update"
+    ],
+    "text": "Ce face un Deployment și cum funcționează un rolling update?",
+    "answerMd": "Deployment-ul declară starea dorită (imagine, număr de replici) și un controller o aduce continuu în starea reală, prin intermediul unui ReplicaSet.\n\n- La schimbarea imaginii se creează un ReplicaSet nou și poduri noi sunt pornite treptat, în timp ce cele vechi sunt oprite; controlat prin `maxSurge` și `maxUnavailable`.\n- Un pod nou primește trafic doar când e **ready** (readiness probe), deci deploy-ul nu produce downtime.\n- Rollback: `kubectl rollout undo deployment/api`; istoricul e păstrat în ReplicaSet-uri vechi.\n- Dacă podurile noi nu devin ready, rollout-ul se oprește, iar versiunea veche continuă să servească.\n\n```bash\nkubectl set image deployment/api api=registry/api:1.4.2\nkubectl rollout status deployment/api\n```",
+    "interviewerNote": "Vrea să vadă modelul declarativ și legătura dintre rolling update, readiness și rollback.",
+    "followUps": [
+      "Ce setezi dacă nu poți avea niciun pod indisponibil în timpul deploy-ului?"
+    ]
+  },
+  {
+    "id": "kubernetes-3",
+    "category": "kubernetes",
+    "difficulty": "easy",
+    "tags": [
+      "kubernetes",
+      "service",
+      "networking"
+    ],
+    "text": "La ce folosește un Service și care sunt tipurile principale?",
+    "answerMd": "Un Service oferă un nume DNS și o adresă IP stabile în fața unui set de poduri (selectate prin label-uri) și face load balancing între ele.\n\n- **ClusterIP** (implicit): accesibil doar în cluster; ideal pentru comunicare internă între servicii.\n- **NodePort**: deschide un port pe fiecare nod; folosit rar direct.\n- **LoadBalancer**: provizionează un load balancer al cloud-ului; expunere externă.\n- Pentru HTTP, de obicei un **Ingress** (sau Gateway API) rutează după host/path către mai multe Services și face terminarea TLS.\n\nPodurile apar și dispar, dar Service-ul rămâne: alt serviciu apelează `http://api:8000`, nu IP-uri de poduri.",
+    "interviewerNote": "Verifică dacă înțelege de ce IP-urile podurilor nu se folosesc direct și diferența între tipurile de expunere.",
+    "followUps": [
+      "Ce rol are un Ingress față de un Service de tip LoadBalancer?"
+    ]
+  },
+  {
+    "id": "kubernetes-4",
+    "category": "kubernetes",
+    "difficulty": "medium",
+    "tags": [
+      "kubernetes",
+      "configmap",
+      "secret"
+    ],
+    "text": "Cum treci configurația și secretele în Kubernetes? Care e diferența dintre ConfigMap și Secret?",
+    "answerMd": "ConfigMap ține configurație nesensibilă (nivel de log, URL-uri, nume de model), iar Secret date sensibile (chei API, parole); ambele se leagă de pod ca variabile de mediu sau ca fișiere montate.\n\n```yaml\nenv:\n  - name: LOG_LEVEL\n    valueFrom: { configMapKeyRef: { name: api-config, key: log_level } }\n  - name: OPENAI_API_KEY\n    valueFrom: { secretKeyRef: { name: llm-keys, key: api_key } }\n```\n\n- Un Secret este doar **base64**, nu criptat; implicit stă necriptat în etcd. Trebuie activat encryption at rest, RBAC strict, iar pentru securitate reală folosești un secret manager extern (External Secrets Operator, CSI driver cu Vault / AWS Secrets Manager).\n- Valorile ca env vars se citesc doar la start; fișierele montate se actualizează (cu întârziere) fără restart.\n- Imaginea rămâne aceeași, configurația diferă per namespace/mediu.",
+    "interviewerNote": "Caută nuanța că Secret ≠ criptat și înțelegerea opțiunilor de injectare.",
+    "followUps": [
+      "Cum reîncarci config-ul fără să restartezi manual podurile?"
+    ]
+  },
+  {
+    "id": "kubernetes-5",
+    "category": "kubernetes",
+    "difficulty": "medium",
+    "tags": [
+      "kubernetes",
+      "probes",
+      "health"
+    ],
+    "text": "Explică liveness, readiness și startup probes. Cum le-ai configura pentru un serviciu care încarcă un model ML la pornire?",
+    "answerMd": "Cele trei probe au roluri diferite:\n\n- **Liveness**: „procesul e blocat?” Dacă eșuează, kubelet **restartează** containerul.\n- **Readiness**: „poate primi trafic?” Dacă eșuează, podul este scos din endpoint-urile Service-ului, fără restart.\n- **Startup**: protejează aplicațiile lente la pornire; liveness/readiness nu rulează până nu trece startup.\n\nPentru un serviciu care încarcă un model de câteva GB (30–90 s):\n- `startupProbe` pe `/health` cu `failureThreshold` × `periodSeconds` suficient de mare, ca să nu fie omorât în timpul încărcării.\n- `readinessProbe` pe `/ready` care returnează 200 doar după ce modelul e în memorie.\n- `livenessProbe` simplă și ieftină, **fără** dependențe externe (altfel o cădere a bazei de date repornește în cascadă toate podurile).\n\nGreșeala clasică: liveness agresivă care ucide un pod doar încărcat.",
+    "interviewerNote": "Testează experiența reală: diferența dintre restart și scoatere din trafic și capcanele probelor.",
+    "followUps": [
+      "De ce liveness nu trebuie să verifice baza de date?"
+    ]
+  },
+  {
+    "id": "kubernetes-6",
+    "category": "kubernetes",
+    "difficulty": "medium",
+    "tags": [
+      "kubernetes",
+      "scaling",
+      "hpa",
+      "resources"
+    ],
+    "text": "Cum scalezi automat un serviciu în Kubernetes și de ce contează requests și limits?",
+    "answerMd": "Folosesc **Horizontal Pod Autoscaler (HPA)**, care ajustează numărul de replici după o metrică (CPU, memorie sau metrici custom, ex. cereri pe secundă sau lungimea cozii).\n\n```yaml\nspec:\n  minReplicas: 2\n  maxReplicas: 10\n  metrics:\n    - type: Resource\n      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }\n```\n\n- **requests** = cât garantez și cât folosește scheduler-ul pentru plasare; HPA calculează utilizarea procentual față de request, deci fără requests corecte HPA nu merge.\n- **limits** = plafon: depășirea CPU duce la throttling, depășirea memoriei la OOMKill.\n- Alte axe: **VPA** (ajustează requests), **Cluster Autoscaler/Karpenter** (adaugă noduri când podurile nu încap), KEDA pentru scalare pe evenimente/cozi.\n- Pentru servicii LLM de inferență cu GPU, CPU nu e metrica bună; scalez după concurență sau coadă.",
+    "interviewerNote": "Verifică legătura dintre requests/limits, HPA și autoscalarea nodurilor.",
+    "followUps": [
+      "De ce un pod OOMKilled nu se rezolvă cu mai multe replici?"
+    ]
+  },
+  {
+    "id": "kubernetes-7",
+    "category": "kubernetes",
+    "difficulty": "hard",
+    "tags": [
+      "kubernetes",
+      "debugging",
+      "crashloop"
+    ],
+    "text": "Un pod este în CrashLoopBackOff după un deploy. Cum investighezi pas cu pas?",
+    "answerMd": "Merg de la simptom spre cauză, cu comenzi concrete:\n\n1. `kubectl get pods` și `kubectl describe pod <p>`: secțiunea **Events** și **Last State** (exit code, reason). `OOMKilled` (137) = memorie; `Error` = crash al aplicației; `ImagePullBackOff` ar fi altă clasă de problemă.\n2. `kubectl logs <p> --previous`: logurile containerului **anterior** crăpat, nu cel proaspăt repornit.\n3. Cauze frecvente: variabilă/secret lipsă sau cheie greșită într-un ConfigMap, eroare de import, imposibilitate de conectare la DB, port/comandă greșită, liveness probe prea agresivă care omoară aplicația.\n4. Dacă iese prea repede ca să vezi ceva: `kubectl debug` sau rulez imaginea cu `command: [\"sleep\",\"3600\"]` și intru cu `exec`.\n5. Compar cu versiunea precedentă: `kubectl rollout history` / `diff`, și fac `rollout undo` imediat dacă producția suferă; diagnosticul vine după stabilizare.\n\nBackoff-ul exponențial (până la 5 min) este motivul pentru care restarturile par tot mai rare.",
+    "interviewerNote": "Evaluează o metodologie de troubleshooting și prioritatea corectă: stabilizare întâi, analiză după.",
+    "followUps": [
+      "Cum faci diferența între o problemă de imagine, una de config și una de resurse?",
+      "Ce ar fi prevenit incidentul în CI/CD?"
+    ]
+  },
+  {
+    "id": "kubernetes-8",
+    "category": "kubernetes",
+    "difficulty": "hard",
+    "tags": [
+      "kubernetes",
+      "stateful",
+      "gpu",
+      "design"
+    ],
+    "text": "Cum ai desfășura în Kubernetes un serviciu de inferență LLM (self-hosted) alături de API-ul FastAPI? Ce probleme speciale apar?",
+    "answerMd": "Separ API-ul (stateless, ieftin, scalat pe CPU) de serviciul de inferență (GPU, greu de pornit).\n\n- **GPU**: noduri cu GPU într-un node pool dedicat, device plugin NVIDIA, `resources.limits: nvidia.com/gpu: 1`, plus taints/tolerations ca doar podurile de inferență să ajungă acolo (și să nu blocheze GPU-uri ieftine).\n- **Model**: greutățile (GB) nu se pun în imagine; se descarcă dintr-un object storage într-un volum/cache partajat sau se folosește un PVC cu un init container. Pornire lentă → startup probe generos și readiness doar după încărcare.\n- **Scalare**: nu pe CPU, ci pe lungimea cozii/concurență (KEDA sau metrici custom); noduri GPU noi se adaugă lent (minute) și sunt scumpe, deci `minReplicas` > 0 și buffer.\n- **Rollout**: `maxUnavailable: 0`, deoarece o replică în plus pe GPU poate să nu încapă; deploy-urile devin lente.\n- **Cost și fiabilitate**: spot/preemptible doar cu tolerare la întreruperi; timeouts și retry în API, circuit breaker către inferență.\n- Observabilitate: latența per token, GPU utilization, lungimea cozii.",
+    "interviewerNote": "Caută gândire de design: ce se schimbă față de un serviciu web obișnuit (GPU, modele mari, scalare) și compromisurile de cost.",
+    "followUps": [
+      "Cum ai reduce timpul de pornire al unui pod cu un model mare?"
+    ]
+  },
+  {
+    "id": "cloud-fundamentals-1",
+    "category": "cloud-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "cloud",
+      "compute",
+      "serverless",
+      "containers"
+    ],
+    "text": "VM, serviciu de containere gestionat sau serverless: cum alegi pentru a desfășura un serviciu FastAPI?",
+    "answerMd": "Aleg după cât control vreau față de cât operațional vreau să evit.\n\n- **VM (EC2, Compute Engine)**: control total (OS, drivere, GPU), dar patch-uri, scalare și monitorizare sunt ale mele. Potrivit pentru workloads speciale sau lift-and-shift.\n- **Container gestionat (ECS/Fargate, Cloud Run, App Service, EKS)**: împachetez aplicația în imagine, platforma gestionează scalarea și restartul. Alegerea implicită bună pentru un API FastAPI.\n- **Serverless funcții (Lambda, Cloud Functions)**: plătești per invocare, scale-to-zero, dar cold start, limită de timp (15 min la Lambda) și stare absentă. Bun pentru evenimente și trafic sporadic, mai puțin pentru cereri LLM lungi cu streaming.\n\nPentru API-ul unui serviciu AI aleg de obicei containere gestionate; GPU-urile cer VM-uri sau Kubernetes cu noduri GPU.",
+    "interviewerNote": "Evaluează cunoașterea compromisului control/operare/cost, nu o listă de servicii memorate.",
+    "followUps": [
+      "Ce înseamnă cold start și cum îl atenuezi?"
+    ]
+  },
+  {
+    "id": "cloud-fundamentals-2",
+    "category": "cloud-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "cloud",
+      "storage",
+      "object-storage",
+      "block-storage"
+    ],
+    "text": "Stocare obiect versus bloc (și fișiere): cum alegi pentru un serviciu AI?",
+    "answerMd": "Aleg după modul de acces, nu după „unde încape”.\n\n- **Object storage (S3, GCS, Blob)**: obiecte întregi accesate prin API/HTTP, aproape infinit, ieftin, durabil, fără sistem de fișiere. Potrivit pentru documente sursă pentru RAG, dataseturi, artefacte de model, backup-uri, loguri.\n- **Block storage (EBS, Persistent Disk)**: disc atașat unei singure VM, latență mică, I/O aleator. Potrivit pentru baze de date, indexuri vectoriale locale.\n- **File storage (EFS, Filestore)**: sistem de fișiere partajat între mai multe instanțe, utilizat când mai multe noduri trebuie să vadă aceleași fișiere.\n\nExemplu: PDF-urile pentru RAG și greutățile modelului stau în S3; Postgres/pgvector pe volum bloc (sau serviciu gestionat); aplicația rămâne stateless.",
+    "interviewerNote": "Verifică potrivirea tipului de stocare cu pattern-ul de acces.",
+    "followUps": [
+      "De ce nu pui fișierele uploadate pe discul containerului?"
+    ]
+  },
+  {
+    "id": "cloud-fundamentals-3",
+    "category": "cloud-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "cloud",
+      "iam",
+      "security"
+    ],
+    "text": "Ce face IAM și care e diferența dintre user, role și policy?",
+    "answerMd": "IAM (Identity and Access Management) decide **cine** poate face **ce** pe **ce resurse**.\n\n- **User**: identitate pentru un om (sau legacy, pentru o aplicație) cu credențiale pe termen lung.\n- **Role**: identitate care se **asumă** temporar, cu credențiale de scurtă durată; atașată unui serviciu (o VM, un pod, o funcție Lambda) fără chei stocate.\n- **Policy**: documentul JSON care listează permisiunile (acțiuni + resurse + condiții) și se atașează la user/role/grup.\n\nPrincipii: **least privilege** (doar ce trebuie, cu resurse precise, nu `*`), preferă roluri în locul cheilor statice, MFA pentru oameni, și audit (CloudTrail).\n\nExemplu: serviciul FastAPI primește un rol cu `s3:GetObject` doar pe bucket-ul cu documentele lui și `bedrock:InvokeModel`, nimic altceva.",
+    "interviewerNote": "Verifică principiul least privilege și preferința pentru credențiale temporare legate de rol.",
+    "followUps": [
+      "De ce un rol este mai sigur decât un user cu chei de acces?"
+    ]
+  },
+  {
+    "id": "cloud-fundamentals-4",
+    "category": "cloud-fundamentals",
+    "difficulty": "medium",
+    "tags": [
+      "cloud",
+      "managed-ai",
+      "aws",
+      "build-vs-buy"
+    ],
+    "text": "Când folosești servicii AI gestionate de cloud (Bedrock, Comprehend, Transcribe) în loc să-ți construiești propriul model?",
+    "answerMd": "Folosesc serviciul gestionat când problema e comună și diferențierea nu stă în model; construiesc când am nevoie de control.\n\n- **Gestionat**: Bedrock (acces la LLM-uri printr-un API, cu IAM, VPC endpoints, fără infrastructură GPU), Transcribe (speech-to-text), Comprehend (sentiment, entități), Textract (OCR documente). Avantaje: timp de livrare mic, fără MLOps, scalare și conformitate incluse.\n- **Propriu** (SageMaker, Trainium/Inferentia sau Kubernetes + GPU): când datele sunt foarte specifice, costul per token la volum mare depășește prețul infrastructurii, sau am cerințe stricte de latență/rezidență a datelor.\n- Criterii: cost la volum, latență, calitate pe datele mele (evaluez pe un set de test), lock-in și unde pot circula datele (PII).\n\nÎncep gestionat, măsor, și migrez doar dacă cifrele o cer.",
+    "interviewerNote": "Vrea un criteriu de decizie build vs buy cu cifre, nu entuziasm pentru „am construit totul”.",
+    "followUps": [
+      "Cum limitezi riscul de lock-in când folosești Bedrock?"
+    ]
+  },
+  {
+    "id": "cloud-fundamentals-5",
+    "category": "cloud-fundamentals",
+    "difficulty": "hard",
+    "tags": [
+      "cloud",
+      "architecture",
+      "reliability",
+      "cost"
+    ],
+    "text": "Proiectează deployment-ul în cloud al unui serviciu RAG cu FastAPI pentru 99,9% disponibilitate și costuri controlate.",
+    "answerMd": "Pornesc de la componente stateless în față și date gestionate în spate.\n\n- **Rețea**: load balancer + minim 2 availability zones; servicii în subrețele private, ieșire prin NAT/VPC endpoints; WAF și rate limiting la margine.\n- **Compute**: containere (ECS/Fargate sau EKS), minim 2 replici în AZ diferite, autoscalare pe cereri/latență; health checks și rolling deploy.\n- **Date**: baza vectorială/Postgres gestionat cu Multi-AZ și backup; documentele sursă în object storage cu versionare; cache (Redis) pentru răspunsuri și embeddings frecvente.\n- **LLM**: apeluri cu timeout, retry cu backoff, fallback la alt model/furnizor; coadă pentru ingestie asincronă.\n- **Securitate**: roluri IAM minimale, secrete în secret manager, criptare în repaus și în tranzit.\n- **Cost**: tag-uri și bugete cu alerte, caching al promptului, model mai mic pentru cereri simple, scale-in noaptea, lifecycle policies pe S3.\n- **99,9%** = ~43 min/lună de indisponibilitate: de aceea definesc SLO și alerte pe burn rate.",
+    "interviewerNote": "Testează gândirea de arhitect: redundanță, componente stateless, securitate și controlul costurilor în același răspuns.",
+    "followUps": [
+      "Ce se strică dacă furnizorul LLM cade și cum te protejezi?"
+    ]
+  },
+  {
+    "id": "cicd-1",
+    "category": "cicd",
+    "difficulty": "easy",
+    "tags": [
+      "cicd",
+      "pipeline",
+      "stages"
+    ],
+    "text": "Care sunt etapele unui pipeline CI/CD de la commit la producție și unde rulezi verificările de securitate?",
+    "answerMd": "Pipeline-ul automatizează drumul codului spre producție, cu poarte de calitate la fiecare pas.\n\n1. **Commit/PR**: lint, formatare, type check (ruff, mypy).\n2. **Build**: construiește imaginea Docker, o etichetează cu SHA-ul commitului.\n3. **Test**: unit și integration; coverage minim.\n4. **Securitate** (cât mai devreme, „shift left”): scanare de secrete (gitleaks) la commit, SAST (bandit/semgrep), audit de dependențe (pip-audit, Dependabot), scanare imagine (Trivy), uneori verificare IaC.\n5. **Publicare**: push în registry doar pe branch-ul principal.\n6. **Deploy staging** + smoke tests, apoi **producție** (aprobare manuală sau automat), cu rolling/canary și rollback rapid.\n\nCI = integrare și testare continuă; CD = livrare (sau deploy) continuă a aceluiași artefact promovat între medii.",
+    "interviewerNote": "Verifică înțelegerea fluxului complet și a ideii de a muta securitatea cât mai la început.",
+    "followUps": [
+      "Care e diferența dintre continuous delivery și continuous deployment?"
+    ]
+  },
+  {
+    "id": "cicd-2",
+    "category": "cicd",
+    "difficulty": "easy",
+    "tags": [
+      "git",
+      "branching",
+      "workflow"
+    ],
+    "text": "Care sunt comenzile și conceptele Git esențiale pe care le folosești zilnic și cum lucrezi cu branch-uri?",
+    "answerMd": "Git ține un istoric de commit-uri; lucrezi pe branch-uri și integrezi prin pull request.\n\n- Zilnic: `git status`, `git add -p`, `git commit`, `git switch -c feature/x`, `git pull --rebase`, `git push`, `git log --oneline --graph`.\n- **merge** păstrează istoricul și creează un merge commit; **rebase** rescrie commit-urile peste baza nouă, pentru istoric liniar. Nu rescriu niciodată istoric deja publicat și partajat.\n- `git stash` pentru schimbări temporare, `git cherry-pick` pentru un commit anume, `git bisect` pentru a găsi commit-ul care a introdus un bug.\n- Anulare: `git restore` (fișiere), `git revert` (commit nou care anulează unul publicat), `git reset` (local; `--hard` e distructiv).\n- Flux: branch scurt → PR cu review și CI verde → squash/merge în `main`. Commit-uri mici, mesaje clare.",
+    "interviewerNote": "Verifică confortul practic cu Git: revert vs reset, merge vs rebase, reguli de siguranță.",
+    "followUps": [
+      "Cum recuperezi un commit pierdut după un reset greșit?"
+    ]
+  },
+  {
+    "id": "cicd-3",
+    "category": "cicd",
+    "difficulty": "medium",
+    "tags": [
+      "cicd",
+      "github-actions",
+      "docker",
+      "pipeline"
+    ],
+    "text": "Cum ar arăta un workflow CI minimal pentru un serviciu Python/FastAPI containerizat?",
+    "answerMd": "Un workflow care rulează la fiecare PR: instalează dependențele, rulează verificările și construiește imaginea.\n\n```yaml\nname: ci\non: [pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-python@v5\n        with: { python-version: \"3.12\", cache: pip }\n      - run: pip install -r requirements.txt -r requirements-dev.txt\n      - run: ruff check . && mypy app\n      - run: pytest --cov=app --cov-fail-under=80\n      - run: docker build -t api:${{ github.sha }} .\n```\n\n- Cache pentru dependențe ca să fie rapid; joburi paralele pentru lint/test.\n- Secretele vin din GitHub Secrets/OIDC, nu din fișiere; la deploy folosesc OIDC către cloud, nu chei statice.\n- Imaginea se publică doar din `main`, etichetată cu SHA, nu cu `latest`.",
+    "interviewerNote": "Vrea să vadă că poate scrie efectiv un pipeline și știe bunele practici (cache, OIDC, tag-uri imutabile).",
+    "followUps": [
+      "De ce nu se folosește tag-ul `latest` în producție?"
+    ]
+  },
+  {
+    "id": "cicd-4",
+    "category": "cicd",
+    "difficulty": "medium",
+    "tags": [
+      "cicd",
+      "secrets",
+      "security"
+    ],
+    "text": "Cum previi scurgerea secretelor într-un pipeline CI/CD?",
+    "answerMd": "Secretele pot scăpa prin cod, loguri sau imagini; acopăr toate trei.\n\n- **Cod sursă**: niciodată în repo; scanare cu gitleaks/trufflehog în pre-commit și în CI; `.env` în `.gitignore`. Dacă un secret a ajuns în Git, îl **revoc și rotesc** imediat; ștergerea din istoric nu e suficientă.\n- **Loguri**: secretele din CI sunt mascate de platformă, dar nu apar în `echo`, `set -x` sau mesaje de eroare; nu printez variabile de mediu.\n- **Imagini**: fără `ENV`/`ARG` cu secrete; build secrets prin `--mount=type=secret`; scanez imaginile.\n- **Acces**: secrete scoped per mediu, accesibile doar joburilor de pe branch-uri protejate; PR-urile din fork nu primesc secrete.\n- **Credențiale de cloud**: OIDC/roluri temporare în loc de chei statice.\n- Rotație periodică și audit al accesului.",
+    "interviewerNote": "Caută o abordare pe straturi și reflexul corect la un secret scurs (revocare, nu doar ștergere).",
+    "followUps": [
+      "Ce faci în prima oră după ce descoperi o cheie API în istoricul Git?"
+    ]
+  },
+  {
+    "id": "cicd-5",
+    "category": "cicd",
+    "difficulty": "hard",
+    "tags": [
+      "cicd",
+      "deployment",
+      "canary",
+      "rollback"
+    ],
+    "text": "Cum faci un deploy fără downtime și cum te asiguri că poți face rollback rapid, inclusiv când există migrări de bază de date?",
+    "answerMd": "Strategii de livrare: **rolling** (înlocuire treptată), **blue/green** (două medii, schimb traficul instant), **canary** (un procent mic de trafic spre versiunea nouă, monitorizat, apoi extins). Toate cer health checks reale.\n\nPartea grea sunt migrările de schemă: versiunea veche și cea nouă rulează simultan, deci schema trebuie să fie compatibilă cu ambele (**expand/contract**):\n1. **Expand**: adaug coloană/tabel nou, nullable, fără a șterge nimic; deploy cod care scrie în ambele.\n2. Backfill datele.\n3. Deploy cod care citește din noua structură.\n4. **Contract**: elimin vechea coloană într-o livrare ulterioară.\n\n- Rollback de cod e ușor (imagine anterioară), cel de date nu; de aceea migrările sunt aditive și reversibile.\n- Feature flags separă deploy de release.\n- Criterii automate de abort pe canary: rată de erori, latență p95.\n- Migrările rulează ca pas separat în pipeline, nu la pornirea aplicației în N replici simultan.",
+    "interviewerNote": "Verifică înțelegerea compatibilității în timpul rollout-ului și a dificultății rollback-ului cu stare.",
+    "followUps": [
+      "Ce metrici decid automat dacă un canary e oprit?"
+    ]
+  },
+  {
+    "id": "secrets-config-1",
+    "category": "secrets-config",
+    "difficulty": "easy",
+    "tags": [
+      "config",
+      "secrets",
+      "env-vars"
+    ],
+    "text": "Care e diferența dintre o variabilă de mediu obișnuită și un secret și cum le tratezi diferit?",
+    "answerMd": "Diferența nu este mecanismul, ci sensibilitatea: o variabilă de configurare poate fi publică, un secret nu.\n\n- **Configurare**: `LOG_LEVEL`, `MODEL_NAME`, URL-ul serviciului, feature flags. Poate sta în repo (valori implicite), în ConfigMap, în fișiere de mediu.\n- **Secret**: chei API (LLM), parole de bază de date, token-uri, chei private. Nu intră în Git, în imagine, în loguri sau în mesaje de eroare.\n- Tratament: secretele vin dintr-un **secret manager** (AWS Secrets Manager, Vault, Key Vault) sau din secretele platformei, cu acces controlat prin IAM, audit și rotație. Variabilele de mediu sunt doar canalul de livrare, nu un seif: apar în `docker inspect`, în dump-uri de crash și sunt moștenite de procese copil.\n- În FastAPI folosesc `pydantic-settings` cu `SecretStr`, ca valoarea să nu apară în `repr`/loguri.",
+    "interviewerNote": "Verifică dacă face distincția corectă și dacă știe că env vars nu sunt un seif.",
+    "followUps": [
+      "Ce avantaje are `SecretStr` din Pydantic?"
+    ]
+  },
+  {
+    "id": "secrets-config-2",
+    "category": "secrets-config",
+    "difficulty": "medium",
+    "tags": [
+      "config",
+      "12-factor",
+      "pydantic-settings"
+    ],
+    "text": "Ce înseamnă „config în mediu” din 12-factor și cum îl implementezi într-o aplicație FastAPI?",
+    "answerMd": "Principiul 12-factor: configurația care diferă între medii se ține **în afara codului**, în variabile de mediu; același cod/artefact rulează oriunde.\n\n```python\nfrom pydantic import SecretStr\nfrom pydantic_settings import BaseSettings, SettingsConfigDict\n\nclass Settings(BaseSettings):\n    model_config = SettingsConfigDict(env_file=\".env\", extra=\"ignore\")\n    database_url: str\n    llm_api_key: SecretStr\n    log_level: str = \"INFO\"\n\nsettings = Settings()   # eșuează la pornire dacă lipsește ceva\n```\n\n- Validare la pornire (**fail fast**): aplicația nu pornește cu config lipsă, în loc să crape la prima cerere.\n- Valori implicite sigure pentru dev, obligatorii pentru producție.\n- Fără ramuri `if env == \"prod\"` în cod; diferențele sunt doar valori.\n- Pe Kubernetes valorile vin din ConfigMap/Secret; `.env` doar local, neversionat.\n- Folosesc `lru_cache` sau dependency (`Depends(get_settings)`) ca setările să fie ușor de înlocuit în teste.",
+    "interviewerNote": "Caută cunoașterea principiului și implementarea practică, cu validare și fail fast.",
+    "followUps": [
+      "De ce e preferat „fail fast” la configurare?"
+    ]
+  },
+  {
+    "id": "secrets-config-3",
+    "category": "secrets-config",
+    "difficulty": "hard",
+    "tags": [
+      "secrets",
+      "rotation",
+      "zero-downtime"
+    ],
+    "text": "Cum rotești o cheie API (ex. a furnizorului LLM) într-un serviciu în producție, fără downtime?",
+    "answerMd": "Cheia: pentru o perioadă, **ambele chei, veche și nouă, sunt valide**, iar trecerea se face treptat.\n\n1. Generez o a doua cheie la furnizor (sau folosesc suportul de rotație al secret manager-ului, cu versiuni *current/previous*).\n2. Scriu noua cheie în secret manager, fără a o șterge pe cea veche.\n3. Aplicația o preia fără restart total: citește secretul la runtime cu cache scurt (TTL) sau reîncarcă la semnal; alternativ rolling restart (podurile noi iau noua cheie, cele vechi continuă să funcționeze cu cea veche, deci fără întrerupere).\n4. Verific în metrici/loguri că nu mai există trafic cu cheia veche și că nu apar 401.\n5. Revoc cheia veche.\n\n- Dacă un secret e compromis, pașii se comprimă: revoc rapid, accept scurt impact.\n- Automatizez rotația (Lambda de rotație, External Secrets) și o tratez ca operațiune de rutină, nu incident.\n- Pentru baze de date: utilizatori alternați sau credențiale dinamice (Vault).",
+    "interviewerNote": "Verifică înțelegerea suprapunerii dintre chei și a modului în care aplicația preia noul secret fără downtime.",
+    "followUps": [
+      "Cum se schimbă răspunsul dacă cheia a fost scursă public?"
+    ]
+  },
+  {
+    "id": "secrets-config-4",
+    "category": "secrets-config",
+    "difficulty": "medium",
+    "tags": [
+      "secrets",
+      "kubernetes",
+      "secret-manager"
+    ],
+    "text": "Cum injectezi secretele din cloud (ex. AWS Secrets Manager sau Vault) într-un serviciu, fără să le pui în Git sau în imagine?",
+    "answerMd": "Aleg un mecanism de livrare în runtime, cu identitate pentru aplicație, nu parole stocate.\n\n- **Identitate**: aplicația se autentifică cu un rol (IAM role/IRSA pe EKS, workload identity, ServiceAccount în Vault), deci nu există „secretul pentru a accesa secretele” stocat undeva.\n- **Livrare**:\n  - citire directă din SDK la pornire (boto3 `get_secret_value`), cu cache și TTL;\n  - **External Secrets Operator** sau CSI Secret Store driver: sincronizează secretul în Secret Kubernetes sau îl montează ca fișier;\n  - env vars injectate de platformă (ECS `secrets`, Cloud Run).\n- **Control**: IAM least privilege pe secret, criptare cu KMS, audit al accesului, versiuni și rotație.\n- Fișiere montate (tmpfs) sunt preferabile env vars, deoarece nu apar în `inspect`.\n- Local: `.env` neversionat sau un dev vault.",
+    "interviewerNote": "Vrea să audă de identitate de workload și de un mecanism concret, nu doar „variabile de mediu”.",
+    "followUps": []
+  },
+  {
+    "id": "observability-1",
+    "category": "observability",
+    "difficulty": "easy",
+    "tags": [
+      "observability",
+      "logs",
+      "metrics",
+      "traces"
+    ],
+    "text": "Care sunt cei trei piloni ai observabilității (logs, metrics, traces) și la ce folosește fiecare?",
+    "answerMd": "Fiecare răspunde la altă întrebare.\n\n- **Logs**: evenimente discrete cu context („cererea X a eșuat cu eroarea Y”). Ideal **structurate (JSON)**, cu `request_id`. Bune pentru detaliu, scumpe la volum.\n- **Metrics**: valori numerice agregate în timp (rată de cereri, rată de erori, latență p95, CPU). Ieftine, bune pentru dashboards și alerte, spun *că* ceva e greșit.\n- **Traces**: drumul unei cereri prin mai multe servicii, cu spans și durate. Spun *unde* se pierde timpul (ex. API → retriever → LLM).\n\nFlux tipic: alertă pe metrică → trace pentru a găsi componenta lentă → loguri pentru a găsi cauza exactă. Legate prin același trace/request ID.\n\nÎn Python: loguri JSON (`structlog`), metrici Prometheus (`prometheus-client`), traces cu OpenTelemetry.",
+    "interviewerNote": "Verifică dacă înțelege rolul complementar și corelarea celor trei semnale.",
+    "followUps": [
+      "De ce loguri structurate în loc de text liber?"
+    ]
+  },
+  {
+    "id": "observability-2",
+    "category": "observability",
+    "difficulty": "easy",
+    "tags": [
+      "observability",
+      "monitoring",
+      "alerting",
+      "slo"
+    ],
+    "text": "Ce metrici urmărești pentru un API și cum decizi ce merită o alertă?",
+    "answerMd": "Pornesc de la **RED** pentru servicii (Rate, Errors, Duration) și **USE** pentru resurse (Utilization, Saturation, Errors).\n\n- Pentru API: cereri/s, rată de erori 5xx, latență **p50/p95/p99** (nu doar media, care ascunde cozile), saturație (CPU, memorie, conexiuni DB, lungime coadă).\n- Pentru un serviciu LLM în plus: tokeni/cerere, cost, latență până la primul token, rata de refuz/timeouturi ale furnizorului.\n- **Alerta** doar pentru simptome care afectează utilizatorii și cer acțiune umană (rată de erori peste SLO, latență p95 prea mare), nu pentru fiecare vârf de CPU. Prea multe alerte = alert fatigue.\n- Definesc **SLI/SLO** (ex. 99,5% cereri < 2 s) și alertez pe consumul bugetului de erori (burn rate).\n- Fiecare alertă are un runbook asociat.",
+    "interviewerNote": "Caută judecată: simptome vs cauze, percentile în loc de medii, riscul de alert fatigue.",
+    "followUps": [
+      "De ce p99 și nu media?"
+    ]
+  },
+  {
+    "id": "observability-3",
+    "category": "observability",
+    "difficulty": "medium",
+    "tags": [
+      "observability",
+      "tracing",
+      "opentelemetry",
+      "llm"
+    ],
+    "text": "Cum instrumentezi un serviciu FastAPI de RAG pentru a vedea unde se pierde timpul și banii?",
+    "answerMd": "Folosesc **OpenTelemetry** pentru traces, cu un span pe fiecare pas semnificativ.\n\n```python\nfrom opentelemetry import trace\ntracer = trace.get_tracer(__name__)\n\nasync def answer(q: str):\n    with tracer.start_as_current_span(\"rag.retrieve\") as s:\n        docs = await retriever.search(q)\n        s.set_attribute(\"rag.docs\", len(docs))\n    with tracer.start_as_current_span(\"rag.generate\") as s:\n        out = await llm.complete(q, docs)\n        s.set_attribute(\"llm.tokens.total\", out.usage.total)\n    return out\n```\n\n- Auto-instrumentare pentru FastAPI, HTTP client și DB; spans manuale pentru embedding, retrieval, rerank, LLM.\n- Atribute utile: model, număr de tokeni, număr de documente, cache hit; **fără** conținutul brut al promptului dacă conține PII.\n- Export spre Jaeger/Tempo/Datadog; instrumente specifice LLM (Langfuse, LangSmith) pentru prompturi și cost.\n- Metrici derivate: latența per etapă, cost per cerere, rata de timeout, alertate.",
+    "interviewerNote": "Testează aplicabilitatea practică a trasării pe un pipeline AI, inclusiv grija pentru date sensibile.",
+    "followUps": [
+      "Cum propagi contextul de trace între servicii?"
+    ]
+  },
+  {
+    "id": "observability-4",
+    "category": "observability",
+    "difficulty": "medium",
+    "tags": [
+      "observability",
+      "anomaly-detection",
+      "ewma",
+      "monitoring"
+    ],
+    "text": "Cum detectezi anomalii într-o metrică (ex. rata de erori sau latență) fără praguri fixe? Explică EWMA.",
+    "answerMd": "Pragurile fixe nu țin cont de sezonalitate sau de trend, așa că folosesc o linie de bază adaptivă.\n\n**EWMA** (exponentially weighted moving average) dă ponderi mai mari valorilor recente:\n\n`ewma_t = α · x_t + (1 − α) · ewma_{t−1}`, cu `α ∈ (0,1]`.\n\n- α mare reacționează rapid, dar e zgomotos; α mic e neted, dar întârzie.\n- Aceeași schemă se aplică pe varianță: marchez anomalie când `|x_t − ewma| > k·σ` (ex. k = 3), cu σ estimat tot exponențial.\n- Avantaje: O(1) memorie și calcul, ideal pe streaming.\n- Limite: nu modelează sezonalitatea (ora zilei, ziua săptămânii); atunci folosesc comparare cu aceeași oră din săptămâna trecută, STL sau modele precum Prophet.\n- Practic: combin cu o durată minimă („anormal 5 minute la rând”) și cu un prag de volum minim, ca să reduc alarmele false.",
+    "interviewerNote": "Verifică dacă poate explica formula, parametrul α și limitele metodei.",
+    "followUps": [
+      "Cum alegi α?",
+      "Cum tratezi sezonalitatea zilnică?"
+    ]
+  },
+  {
+    "id": "observability-5",
+    "category": "observability",
+    "difficulty": "medium",
+    "tags": [
+      "observability",
+      "runbook",
+      "incident",
+      "operations"
+    ],
+    "text": "Ce conține un runbook bun și cum conduci un incident în producție?",
+    "answerMd": "Runbook-ul este documentul care permite oricui din on-call să acționeze fără să-l caute pe autorul serviciului.\n\n**Conținut**:\n- descrierea alertei și impactul asupra utilizatorilor;\n- pași de diagnostic concreți (dashboard, comenzi, interogări de log);\n- remedieri cunoscute: restart, rollback, scalare, dezactivare feature flag;\n- criterii de escaladare și contacte;\n- cum se verifică recuperarea.\n\n**Incident**: 1) **stabilizează** întâi (rollback, redirecționare trafic), diagnosticul după; 2) un incident commander și un canal clar de comunicare, cu actualizări regulate; 3) notează cronologia; 4) după rezolvare, **postmortem fără vinovați**, cu acțiuni de prevenire și actualizarea runbook-ului.\n\nUn runbook se testează în exerciții și se corectează după fiecare incident, altfel se învechește.",
+    "interviewerNote": "Caută maturitate operațională: stabilizare înaintea diagnosticului și postmortem blameless.",
+    "followUps": [
+      "Cum reduci timpul de detectare (MTTD) și de recuperare (MTTR)?"
+    ]
+  },
+  {
+    "id": "observability-6",
+    "category": "observability",
+    "difficulty": "hard",
+    "tags": [
+      "performance",
+      "scalability",
+      "bottleneck",
+      "profiling"
+    ],
+    "text": "API-ul tău FastAPI a devenit lent sub încărcare. Cum găsești și rezolvi gâtuirea?",
+    "answerMd": "Măsor înainte să optimizez: încep de la metrici și traces, nu de la intuiție.\n\n1. **Reproduc** cu un test de încărcare (k6, Locust) și urmăresc p95/p99, throughput, erori.\n2. **Localizez** cu traces: timpul e în aplicație, în baza de date, într-un apel extern (LLM) sau în coadă? Verific saturația (CPU, conexiuni, memorie).\n3. **Cauze și remedii frecvente**:\n   - cod sincron/blocant în `async def` blochează event loop → `def` sau thread pool, clienți async;\n   - sarcini CPU-bound (embedding local) → procese separate/workeri, nu mai multe thread-uri (GIL);\n   - N+1 queries, lipsă indexuri, pool de conexiuni prea mic → profilare SQL;\n   - apeluri LLM lente → streaming, caching, model mai mic, timeouts, batching;\n   - încărcare repetitivă → cache (Redis).\n4. **Scalez** orizontal după ce elimin ineficiențele: replici, autoscalare, cozi cu backpressure.\n5. Verific cu aceleași teste și fixez un SLO ca să nu regresez.\n\nRegulă: o singură modificare pe rând, cu măsurare înainte/după.",
+    "interviewerNote": "Evaluează metodologia de performanță (măsurare, localizare, remediere țintită) și cunoașterea capcanelor async/CPU-bound.",
+    "followUps": [
+      "Cum scalezi un API predominant CPU-bound?",
+      "Ce este backpressure și cum îl aplici?"
+    ]
+  }
+]

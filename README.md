@@ -7,7 +7,7 @@ totul rulează și se salvează pe dispozitivul tău (`localStorage`).
 
 ## Ce conține
 
-- **59 de întrebări** transcrise din `aplicatia_interviu.pdf`, cu răspuns model complet
+- **59 de întrebări** transcrise din `docs/java/aplicatia_interviu.pdf`, cu răspuns model complet
   (inclusiv cod și tabele) și, unde exista în sursă, nota intervievatorului ("Ce urmărești").
 - **Flashcard-uri**: dezvăluie răspunsul, notează-ți nivelul (Greu/Mediu/Bine/Ușor) cu
   scurtături de tastatură (`Space` = arată răspunsul, `1`-`4` = notează, `N` = următoarea).
@@ -57,7 +57,7 @@ alături de cele 59 predefinite, în toate modurile (flashcard, căutare, interv
 simulat).
 
 ### Direct în codul sursă (întrebări "seed")
-Întrebările predefinite sunt în [`src/data/questions.json`](src/data/questions.json),
+Întrebările predefinite sunt în [`src/data/questions.java.json`](src/data/questions.java.json),
 validate de tipul [`Question`](src/data/types.ts). Fiecare intrare:
 
 ```ts

@@ -1,0 +1,1236 @@
+[
+  {
+    "id": "llm-fundamentals-1",
+    "text": "Cum funcționează un LLM la nivel înalt, de la prompt la răspunsul generat?",
+    "category": "llm-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "llm",
+      "next-token",
+      "generation"
+    ],
+    "answerMd": "Un LLM este un model Transformer (de regulă decoder-only) antrenat să prezică **următorul token** dat fiind contextul anterior; textul lung apare prin repetarea acestui pas.\n\n**Fluxul de generare:**\n1. **Tokenizare** — promptul devine o secvență de ID-uri de tokeni.\n2. **Embedding + poziție** — fiecare token devine un vector; se adaugă informație de poziție (azi de obicei RoPE).\n3. **Straturi Transformer** — self-attention cauzal + MLP, repetate de zeci de ori; fiecare token „vede” doar tokenii anteriori.\n4. **Logits → probabilități** — ultimul strat produce un scor pentru fiecare token din vocabular; softmax îl transformă în distribuție.\n5. **Decoding** — se alege tokenul (greedy, sampling cu temperature/top-p), se adaugă la context și se repetă până la un token de stop sau limita de lungime.\n\n**Ce merită spus în interviu:**\n- Generarea e **autoregresivă**, deci latența crește cu numărul de tokeni de output; promptul (prefill) se procesează în paralel, outputul (decode) token cu token.\n- **KV cache** păstrează key/value pentru tokenii deja procesați, ca să nu se recalculeze la fiecare pas.\n- Modelul nu „caută” fapte: produce continuarea cea mai plauzibilă statistic, de aici și halucinațiile.",
+    "interviewerNote": "Verifică dacă înțelege mecanismul autoregresiv și diferența prefill/decode, nu doar definiția de manual.",
+    "followUps": [
+      "De ce costă tokenii de output mai mult decât cei de input la majoritatea providerilor?",
+      "Ce este KV cache și ce problemă de memorie creează?"
+    ]
+  },
+  {
+    "id": "llm-fundamentals-2",
+    "text": "Explică arhitectura Transformer. Ce exista înainte și de ce a câștigat?",
+    "category": "llm-fundamentals",
+    "difficulty": "medium",
+    "tags": [
+      "transformer",
+      "architecture",
+      "rnn"
+    ],
+    "answerMd": "Transformer-ul (Vaswani et al., 2017, „Attention Is All You Need”) înlocuiește recurența cu **self-attention**: fiecare token se raportează direct la toți ceilalți.\n\n**Componente:**\n- **Token embeddings + positional encoding** (sinusoidal în original; azi RoPE sau ALiBi).\n- **Multi-head self-attention** — fiecare head învață alt tip de relație.\n- **Feed-forward (MLP)** aplicat pe fiecare poziție.\n- **Residual connections + layer normalization** (azi de regulă pre-norm, RMSNorm) pentru stabilitate la adâncime mare.\n- Variante: **encoder-only** (BERT), **decoder-only** (GPT, Llama, Claude), **encoder-decoder** (T5, traducere).\n\n**Înainte:** RNN/LSTM/GRU procesau secvențial — imposibil de paralelizat la antrenare, dependențele lungi se pierdeau (vanishing gradients), iar un singur hidden state era un bottleneck. Attention a apărut întâi ca adaos la seq2seq (Bahdanau, 2014).\n\n**De ce a câștigat:**\n- **Paralelism** total la antrenare pe GPU/TPU.\n- **Căi scurte** între orice două poziții → dependențe lungi.\n- **Scalează previzibil** (scaling laws): mai multe date + parametri + compute = model mai bun.\n\n**Cost:** attention este O(n²) în lungimea secvenței — motivul pentru FlashAttention, sliding-window attention, GQA și alte optimizări.",
+    "interviewerNote": "Caută înțelegerea motivelor (paralelism, dependențe lungi, scalare), nu doar enumerarea blocurilor.",
+    "followUps": [
+      "Ce diferență practică este între encoder-only și decoder-only?",
+      "Ce rezolvă FlashAttention?"
+    ]
+  },
+  {
+    "id": "llm-fundamentals-3",
+    "text": "Explică scaled dot-product attention și multi-head attention. De ce împărțim la √d_k și ce este KV cache?",
+    "category": "llm-fundamentals",
+    "difficulty": "hard",
+    "tags": [
+      "attention",
+      "multi-head",
+      "kv-cache"
+    ],
+    "answerMd": "Attention calculează, pentru fiecare token, o medie ponderată a reprezentărilor celorlalți tokeni, cu ponderi date de similaritate.\n\n```text\nAttention(Q, K, V) = softmax(Q·Kᵀ / √d_k + mask) · V\n```\n\n- **Q (query)** = ce caută tokenul; **K (key)** = ce oferă fiecare token; **V (value)** = conținutul transmis.\n- Q, K, V sunt proiecții liniare învățate ale aceluiași input (self-attention) sau ale unor surse diferite (cross-attention).\n- **√d_k:** produsul scalar a doi vectori aleatori de dimensiune d_k are varianța ~d_k; fără scalare, valorile mari saturează softmax-ul → gradienți aproape zero.\n- **Masca cauzală** (decoder) pune −∞ peste pozițiile viitoare.\n\n**Multi-head:** proiectăm în h subspații mai mici, rulăm attention în paralel și concatenăm. Fiecare head poate învăța alt tip de relație (sintactică, coreferință, poziție) la același cost total.\n\n**KV cache:** la generare, K și V pentru tokenii anteriori nu se schimbă, deci se păstrează în memorie; fiecare pas nou calculează doar Q/K/V pentru tokenul curent. Costul: memoria crește liniar cu lungimea contextului × straturi × heads — de aceea există **GQA/MQA** (mai puține key/value heads partajate), cuantizarea KV cache și **PagedAttention** (vLLM).\n\n**Complexitate:** O(n²·d) timp și memorie pentru matricea de scoruri — limitarea principală pentru contexte lungi.",
+    "interviewerNote": "Vrea formula corectă, justificarea scalării și legătura cu probleme reale de serving (memoria KV cache).",
+    "followUps": [
+      "Ce este Grouped-Query Attention și de ce o folosesc modelele moderne?"
+    ]
+  },
+  {
+    "id": "llm-fundamentals-4",
+    "text": "Ce este tokenizarea într-un LLM și de ce contează limitele de tokeni, de exemplu într-un prompt RAG?",
+    "category": "llm-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "tokenization",
+      "bpe",
+      "context-window"
+    ],
+    "answerMd": "Tokenizarea împarte textul în unități din vocabularul modelului (tokeni), de regulă **subword** prin BPE, WordPiece sau SentencePiece/Unigram.\n\n**De ce subword:** vocabular fix (~32k–200k), fără cuvinte necunoscute, cuvintele rare se descompun în bucăți frecvente.\n\n**De ce contează limitele:**\n- **Context window** = input + output, în tokeni. Promptul de sistem, istoricul, chunk-urile RAG și răspunsul concurează pentru același buget.\n- **Cost și latență** — se plătește per token; mai mulți tokeni de input → prefill mai lent.\n- **Calitate** — prea mult context irelevant diluează atenția („lost in the middle”); prea puțin → lipsă de grounding.\n\n**Detalii practice:**\n- În engleză ~1 token ≈ 4 caractere; româna, codul, JSON-ul și limbile non-latine consumă **mai mulți tokeni** pe cuvânt.\n- Tokenizatoarele diferă între modele — numără cu tokenizatorul modelului țintă (de ex. `tiktoken` sau endpoint-ul de token counting al providerului), nu după caractere.\n- Tokenizarea explică unele erori (numărarea literelor, aritmetica pe numere lungi).\n\n**În RAG:** alegi top-k și dimensiunea chunk-urilor astfel încât contextul să încapă cu marjă pentru instrucțiuni și răspuns, și tai/ordonezi după relevanță.",
+    "interviewerNote": "Urmărește dacă leagă tokenizarea de buget, cost și design-ul promptului RAG.",
+    "followUps": [
+      "De ce consumă un text în română mai mulți tokeni decât echivalentul în engleză?"
+    ]
+  },
+  {
+    "id": "llm-fundamentals-5",
+    "text": "Ce controlează temperature, top-k și top-p la generare și cum le setezi pentru diferite sarcini?",
+    "category": "llm-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "decoding",
+      "temperature",
+      "top-p"
+    ],
+    "answerMd": "Sunt parametri de **decoding**: modelul dă o distribuție peste vocabular, iar ei controlează cum alegem tokenul următor.\n\n- **Greedy** — mereu tokenul cel mai probabil; determinist, dar poate intra în repetiții.\n- **Temperature (T)** — împarte logits la T înainte de softmax. T < 1 ascute distribuția (mai determinist), T > 1 o aplatizează (mai creativ, mai multe erori). T → 0 ≈ greedy.\n- **Top-k** — eșantionează doar din cei mai probabili k tokeni.\n- **Top-p (nucleus)** — cel mai mic set de tokeni cu probabilitate cumulată ≥ p; se adaptează la cât de „sigur” e modelul.\n- Altele: **max tokens**, **stop sequences**, frequency/presence penalty.\n\n**Setări tipice:**\n| Sarcină | Setare |\n|---|---|\n| Extracție, clasificare, JSON, cod | temperature scăzut (0–0.3) |\n| Chat general | ~0.7 |\n| Brainstorming, creativ | 0.8–1.0+ |\n\n**Nuanțe:**\n- De regulă ajustezi **temperature sau top-p**, nu ambele agresiv.\n- Temperature 0 **nu garantează** determinism complet (batching, non-determinism numeric pe GPU).\n- La unele modele de reasoning, providerul fixează sau restricționează acești parametri — verifici documentația.",
+    "interviewerNote": "Verifică înțelegerea mecanismului (logits, distribuție) și alegerea practică per tip de sarcină.",
+    "followUps": [
+      "De ce temperature 0 nu dă mereu același output?"
+    ]
+  },
+  {
+    "id": "llm-fundamentals-6",
+    "text": "Descrie pipeline-ul de antrenare al unui LLM modern: pre-training, SFT, RLHF/DPO și antrenarea modelelor de reasoning.",
+    "category": "llm-fundamentals",
+    "difficulty": "hard",
+    "tags": [
+      "pre-training",
+      "sft",
+      "rlhf",
+      "dpo"
+    ],
+    "answerMd": "Un LLM modern trece prin mai multe etape, fiecare cu alt scop și alt tip de date.\n\n1. **Pre-training** — next-token prediction pe trilioane de tokeni (web filtrat, cod, cărți, date sintetice). Produce **base model**-ul: cunoaștere și abilități, dar nu urmează instrucțiuni. Cea mai mare parte din compute.\n2. **Mid-training / continued pre-training** (opțional) — date de calitate ridicată sau de domeniu, extinderea contextului.\n3. **SFT (supervised fine-tuning)** — perechi instrucțiune → răspuns bun, scrise de oameni sau generate și filtrate. Învață formatul de asistent, tool calling, stilul.\n4. **Preference tuning:**\n   - **RLHF** — oamenii compară răspunsuri; se antrenează un **reward model**, apoi politica se optimizează cu RL (clasic PPO), cu penalizare KL față de modelul SFT ca să nu „hack-uiască” reward-ul.\n   - **DPO** — optimizează direct pe perechi (preferat, respins) cu o funcție de loss închisă, fără reward model separat și fără buclă RL; mai simplu și stabil.\n   - Variante: RLAIF / Constitutional AI (feedback generat de model pe baza unor principii).\n5. **RL pentru reasoning** — RL pe sarcini cu **recompense verificabile** (matematică, cod cu teste), ex. GRPO la DeepSeek-R1. Modelul învață lanțuri de gândire lungi, auto-verificare, backtracking.\n6. **Safety tuning & evaluare** — red-teaming, refuzuri calibrate, benchmark-uri, apoi cuantizare/distilare pentru serving.\n\n**Riscuri de menționat:** reward hacking, sycophancy (modelul învață să placă evaluatorului), pierderea de diversitate, contaminarea benchmark-urilor.",
+    "interviewerNote": "Caută distincția clară între etape (ce date, ce obiectiv) și înțelegerea RLHF vs DPO, plus conștiința evoluțiilor recente (reasoning RL).",
+    "followUps": [
+      "Ce este reward hacking și cum îl limitezi?",
+      "De ce ar alege o echipă DPO în loc de PPO?"
+    ]
+  },
+  {
+    "id": "llm-fundamentals-7",
+    "text": "De ce halucinează LLM-urile și ce poți face la nivel de sistem ca să reduci problema?",
+    "category": "llm-fundamentals",
+    "difficulty": "medium",
+    "tags": [
+      "hallucination",
+      "grounding",
+      "calibration"
+    ],
+    "answerMd": "LLM-urile halucinează pentru că sunt antrenate să producă **text plauzibil**, nu text verificat; când nu știu, distribuția tot produce o continuare fluentă.\n\n**Cauze:**\n- **Obiectivul de antrenare** — next-token prediction recompensează fluența; evaluările care punctează doar răspunsul corect încurajează „ghicitul” în loc de „nu știu”.\n- **Cunoaștere lipsă sau învechită** (knowledge cutoff), fapte rare văzute de puține ori.\n- **Prompt ambiguu** sau care presupune fapte false („De ce a câștigat X premiul?”).\n- **Decoding** cu temperature mare.\n- **Context slab sau contradictoriu** în RAG; context prea lung în care informația relevantă se pierde.\n- **Sycophancy** — modelul se aliniază cu ce pare să vrea utilizatorul.\n\n**Mitigări:**\n- **Grounding prin RAG** + instrucțiunea explicită „răspunde doar din context; dacă nu e acolo, spune că nu știi”.\n- **Citări** obligatorii la nivel de afirmație, verificate automat.\n- **Abstention** calibrată și praguri de încredere.\n- **Structured outputs** + validare pentru câmpuri factuale.\n- **Tool use** pentru calcule, date curente, lookup-uri exacte.\n- **Verificare post-generare**: LLM-as-judge pentru faithfulness, self-consistency, verificare față de surse.\n- Temperature scăzut pentru sarcini factuale; evaluare continuă pe un golden set.",
+    "interviewerNote": "Urmărește dacă distinge cauzele de model de cele de sistem și propune mitigări măsurabile, nu doar „folosim RAG”.",
+    "followUps": [
+      "Cum ai măsura rata de halucinații într-un sistem în producție?"
+    ]
+  },
+  {
+    "id": "llm-fundamentals-8",
+    "text": "Care este diferența dintre BERT, GPT și T5 (encoder-only, decoder-only, encoder-decoder) și pentru ce folosești fiecare tip azi?",
+    "category": "llm-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "bert",
+      "gpt",
+      "encoder-decoder"
+    ],
+    "answerMd": "Toate sunt Transformere, dar diferă prin ce parte folosesc și prin obiectivul de antrenare.\n\n| Tip | Exemplu | Attention | Pre-training | Folosire tipică |\n|---|---|---|---|---|\n| Encoder-only | BERT, RoBERTa, ModernBERT | bidirecțional | Masked LM (ghicește tokenii mascați) | clasificare, NER, **embeddings**, rerankers |\n| Decoder-only | GPT, Llama, Claude, Mistral | cauzal (doar stânga) | next-token prediction | generare, chat, agenți |\n| Encoder-decoder | T5, BART | encoder bidirecțional + decoder cauzal cu cross-attention | denoising / span corruption | traducere, sumarizare (istoric) |\n\n**Puncte cheie:**\n- BERT vede contextul din **ambele direcții**, deci reprezentările sunt bune pentru înțelegere, dar nu generează text natural.\n- Modelele decoder-only au dominat pentru că scalează simplu și un singur obiectiv acoperă aproape toate sarcinile prin prompting.\n- În producție, **encoder-ele mici** rămân foarte utile: modele de embedding, cross-encoder rerankers, clasificatoare rapide și ieftine (de ex. pentru routing sau detecție de PII/injection).",
+    "interviewerNote": "Verifică dacă știe unde încă se folosesc encoder-ele în stack-ul GenAI modern, nu doar istoria.",
+    "followUps": [
+      "De ce un cross-encoder reranker este de obicei un model encoder-only?"
+    ]
+  },
+  {
+    "id": "llm-fundamentals-9",
+    "text": "Compară pe scurt GAN, VAE și modelele de difuzie. De ce domină difuzia la generarea de imagini?",
+    "category": "llm-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "gan",
+      "vae",
+      "diffusion"
+    ],
+    "answerMd": "Toate trei sunt modele generative, dar învață distribuția datelor diferit.\n\n- **VAE (Variational Autoencoder)** — encoder → distribuție în **latent space** (medie, varianță) → eșantionare → decoder. Loss = reconstrucție + KL față de un prior. Antrenare stabilă, latent space neted, dar imagini adesea neclare.\n- **GAN** — un **generator** și un **discriminator** jucând un joc adversarial. Imagini clare și generare rapidă (un pas), dar antrenare instabilă și **mode collapse** (acoperă doar o parte din distribuție).\n- **Difuzie** — se adaugă treptat zgomot gaussian peste date; modelul învață procesul invers (prezice zgomotul de eliminat). La generare pornești din zgomot și denoising în mai mulți pași, condiționat pe text.\n\n**De ce a câștigat difuzia:**\n- antrenare stabilă (un loss simplu de regresie), fără joc adversarial;\n- acoperă bine diversitatea distribuției;\n- condiționare flexibilă (text, imagine, ControlNet).\n\n**Nuanțe 2026:** majoritatea sistemelor lucrează în **latent space** (un VAE comprimă imaginea, difuzia rulează pe latent — Stable Diffusion), folosesc backbone-uri Transformer (DiT) și formulări de tip flow matching; distilarea reduce numărul de pași pentru latență mică.",
+    "interviewerNote": "Pentru un AI engineer e suficientă intuiția și trade-off-urile; urmărește dacă nu confundă mecanismele.",
+    "followUps": [
+      "Ce este latent space și de ce ajută difuzia în latent space?"
+    ]
+  },
+  {
+    "id": "llm-fundamentals-10",
+    "text": "Ce limitări practice are un context window foarte mare (de exemplu 1M tokeni)? Este „mai mult context” mereu mai bine?",
+    "category": "llm-fundamentals",
+    "difficulty": "medium",
+    "tags": [
+      "context-window",
+      "long-context",
+      "lost-in-the-middle"
+    ],
+    "answerMd": "Nu. Un context window mare spune **cât poate primi** modelul, nu cât de bine folosește tot ce primește.\n\n**Limitări:**\n- **Calitate neuniformă** — fenomenul „lost in the middle”: informația de la începutul și sfârșitul contextului e folosită mai bine decât cea din mijloc. Benchmark-urile de tip needle-in-a-haystack sunt prea ușoare; raționamentul peste multe fapte împrăștiate se degradează.\n- **Distractori** — context irelevant sau contradictoriu scade acuratețea („context rot”).\n- **Cost** — plătești fiecare token de input la fiecare apel; într-un agent cu multe ture, contextul crește și costul total crește aproape pătratic.\n- **Latență** — prefill-ul pe sute de mii de tokeni durează secunde; time-to-first-token crește.\n- **Memorie** de serving (KV cache) și limite de rate.\n\n**Ce faci în practică:**\n- pui doar ce e relevant (retrieval, filtrare, rezumare) — **context engineering**;\n- instrucțiunile importante și întrebarea la final, documentele structurate cu delimitatori clari;\n- folosești **prompt caching** pentru prefixul stabil (system prompt, documente fixe);\n- compactezi istoricul în agenți (rezumate, notițe externe);\n- evaluezi pe datele tale, nu pe cifra de marketing.",
+    "interviewerNote": "Caută maturitate: înțelegerea diferenței dintre capacitate și utilizare efectivă, plus costul și latența.",
+    "followUps": [
+      "Cum ai decide între a pune un document de 300 de pagini direct în context și RAG?"
+    ]
+  },
+  {
+    "id": "prompting-1",
+    "text": "Care este diferența dintre zero-shot și few-shot prompting și când o alegi pe fiecare?",
+    "category": "prompting",
+    "difficulty": "easy",
+    "tags": [
+      "zero-shot",
+      "few-shot",
+      "in-context-learning"
+    ],
+    "answerMd": "**Zero-shot** = dai doar instrucțiunea; **few-shot** = dai instrucțiunea plus câteva exemple input → output, din care modelul deduce formatul și regula (in-context learning, fără a schimba ponderile).\n\n**Zero-shot când:**\n- sarcina e comună și clar descriptibilă (rezumat, traducere, întrebări generale);\n- vrei prompt scurt (cost, latență) și flexibilitate;\n- modelele moderne urmează bine instrucțiunile detaliate.\n\n**Few-shot când:**\n- formatul de output e specific sau neobișnuit;\n- etichetele sau stilul sunt subtile (clasificare cu categorii interne, ton de brand);\n- zero-shot dă rezultate inconsistente.\n\n**Bune practici few-shot:** 2–5 exemple diverse și reprezentative, inclusiv cazuri limită; format identic cu cel cerut; delimitate clar (de ex. tag-uri XML). Pentru volume mari de exemple sau comportament stabil pe termen lung, ia în calcul fine-tuning sau selecția dinamică a exemplelor prin retrieval.",
+    "interviewerNote": "Urmărește criteriile de alegere, nu doar definițiile.",
+    "followUps": [
+      "Ce este dynamic few-shot (selectarea exemplelor prin retrieval)?"
+    ]
+  },
+  {
+    "id": "prompting-2",
+    "text": "Ce face un exemplu few-shot bun și ce riscuri apar când exemplele sunt alese prost?",
+    "category": "prompting",
+    "difficulty": "medium",
+    "tags": [
+      "few-shot",
+      "bias",
+      "examples"
+    ],
+    "answerMd": "Un exemplu bun este **reprezentativ, corect, divers și în exact formatul dorit**; modelul copiază tiparele din exemple mai fidel decât din instrucțiuni.\n\n**Caracteristici ale exemplelor bune:**\n- acoperă **variația reală** a inputurilor (lungimi, cazuri ușoare și grele, edge cases);\n- **etichete echilibrate** între clase;\n- output-ul este **corect** și consistent ca format;\n- relevante pentru inputul curent (selecție dinamică prin similaritate).\n\n**Riscuri:**\n- **Majority-label bias** — dacă 4 din 5 exemple sunt „pozitiv”, modelul tinde spre „pozitiv”.\n- **Recency bias** — eticheta ultimului exemplu influențează.\n- **Overfitting pe suprafață** — copiază lungimea, formulările sau chiar conținutul exemplelor.\n- **Erori propagate** — un exemplu greșit învață greșeala.\n- **Leakage în evaluare** — exemplele seamănă cu setul de test, rezultatul pare mai bun decât e.\n- **Cost** — fiecare exemplu e plătit la fiecare apel (atenuat de prompt caching).\n\n**Mitigări:** amestecă ordinea, echilibrează clasele, ține exemplele în afara setului de evaluare și măsoară efectul pe un set de validare.",
+    "interviewerNote": "Verifică dacă știe bias-urile concrete ale few-shot și cum le măsoară.",
+    "followUps": []
+  },
+  {
+    "id": "prompting-3",
+    "text": "Ce sunt chain-of-thought și self-consistency? Mai sunt relevante cu modelele de reasoning?",
+    "category": "prompting",
+    "difficulty": "medium",
+    "tags": [
+      "chain-of-thought",
+      "self-consistency",
+      "reasoning"
+    ],
+    "answerMd": "**Chain-of-thought (CoT)** = ceri modelului să raționeze pas cu pas înainte de răspunsul final; tokenii intermediari îi dau „spațiu de calcul” și îmbunătățesc sarcinile de matematică, logică și multi-step.\n\n- Zero-shot CoT: „Gândește pas cu pas.”\n- Few-shot CoT: exemple care includ raționamentul.\n- Variantă practică: raționament într-un bloc separat (de ex. `<thinking>`) și răspunsul final într-un format parsabil.\n\n**Self-consistency** = generezi mai multe lanțuri de raționament cu temperature > 0 și alegi răspunsul majoritar. Crește acuratețea la sarcini cu răspuns verificabil, dar multiplică costul de N ori.\n\n**Cu modelele de reasoning (2026):**\n- Modelele cu **extended thinking** / reasoning integrat fac CoT intern, antrenat cu RL; un „gândește pas cu pas” manual aduce puțin și poate chiar strica.\n- Controlezi efortul prin parametri (buget de thinking, nivel de effort), nu prin trucuri de prompt.\n- CoT explicit rămâne util la modele mici/rapide, când vrei raționamentul **auditabil** în output sau când îl structurezi pentru evaluare.\n\n**Atenție:** raționamentul afișat nu este o explicație garantat fidelă a modului în care modelul a ajuns la răspuns.",
+    "interviewerNote": "Caută cunoaștere actualizată: diferența dintre CoT prin prompt și modelele cu reasoning nativ.",
+    "followUps": [
+      "Când nu merită costul self-consistency?"
+    ]
+  },
+  {
+    "id": "prompting-4",
+    "text": "Ce bune practici de prompting aplici într-o aplicație în producție (system prompt, structură, instrucțiuni)?",
+    "category": "prompting",
+    "difficulty": "easy",
+    "tags": [
+      "system-prompt",
+      "best-practices",
+      "prompt-design"
+    ],
+    "answerMd": "Un prompt bun e **clar, specific, structurat și testat**, ca orice alt cod.\n\n**Practici:**\n- **System prompt** pentru rol, reguli stabile, ton, constrângeri; mesajele user pentru sarcina curentă.\n- **Instrucțiuni explicite** — ce să facă, nu doar ce să nu facă; explică *de ce* o regulă există (modelele generalizează mai bine).\n- **Structură cu delimitatori** — tag-uri XML sau secțiuni Markdown pentru instrucțiuni, context, exemple, input.\n- **Format de output definit** — schema JSON sau un template; ideal structured outputs nativ.\n- **Context relevant, nu tot** — documentele deasupra, întrebarea la final pentru contexte lungi.\n- **Exemple** când formatul e subtil.\n- **Cale de ieșire** — ce face modelul când nu știe sau inputul e invalid.\n- **Fără secrete** în prompt — presupune că system prompt-ul poate fi extras.\n\n**Ca proces:**\n- versionează prompturile în git, cu changelog;\n- testează pe un set de evaluare înainte de orice schimbare;\n- separă template-ul de date (fără concatenare naivă a inputului de user în instrucțiuni);\n- monitorizează în producție.",
+    "interviewerNote": "Urmărește dacă tratează promptul ca artefact de inginerie (versionare, teste), nu ca text magic.",
+    "followUps": [
+      "Cum ai structura un prompt care primește 10 documente și o întrebare?"
+    ]
+  },
+  {
+    "id": "prompting-5",
+    "text": "Cum obții output structurat (JSON) fiabil de la un LLM?",
+    "category": "prompting",
+    "difficulty": "medium",
+    "tags": [
+      "structured-output",
+      "json-schema",
+      "validation"
+    ],
+    "answerMd": "Combinând **constrângerea la generare** cu **validarea în cod**; un simplu „răspunde în JSON” în prompt nu e suficient în producție.\n\n**Niveluri de fiabilitate (de la slab la puternic):**\n1. **Instrucțiuni + exemple** în prompt — merge des, dar poate produce JSON invalid sau câmpuri lipsă.\n2. **JSON mode** — garantează JSON valid sintactic, nu și schema.\n3. **Structured outputs / constrained decoding** — providerul (sau vLLM/Outlines/XGrammar local) restricționează tokenii permiși astfel încât outputul respectă un **JSON Schema** dat.\n4. **Tool/function calling** — schema argumentelor unui tool folosită ca formă de output.\n\n**În cod:**\n```python\nfrom pydantic import BaseModel, Field\n\nclass Invoice(BaseModel):\n    vendor: str\n    total: float = Field(ge=0)\n    currency: str = Field(pattern=\"^[A-Z]{3}$\")\n\ndata = Invoice.model_validate_json(llm_output)  # aruncă eroare dacă nu se potrivește\n```\n\n**Bune practici:**\n- validează mereu (schema garantează forma, nu corectitudinea valorilor);\n- la eșec: **retry cu mesajul de eroare** inclus, cu limită de încercări, apoi fallback;\n- câmpuri opționale / `null` explicit pentru „nu știu”, ca modelul să nu inventeze;\n- dacă ai nevoie de raționament, pune un câmp de reasoning **înaintea** răspunsului final sau folosește thinking separat — constrângerea strictă poate scădea calitatea raționamentului;\n- versionează schema ca pe un contract de API.",
+    "interviewerNote": "Caută distincția JSON mode vs schema strictă vs validare semantică și o strategie de retry.",
+    "followUps": [
+      "Ce se întâmplă cu calitatea răspunsului când constrângi foarte strict formatul?"
+    ]
+  },
+  {
+    "id": "prompting-6",
+    "text": "Ce înseamnă context engineering și prin ce diferă de prompt engineering?",
+    "category": "prompting",
+    "difficulty": "hard",
+    "tags": [
+      "context-engineering",
+      "agents",
+      "memory"
+    ],
+    "answerMd": "**Context engineering** = proiectarea a **tot ce intră în fereastra de context** la fiecare apel (instrucțiuni, istoric, documente recuperate, rezultate de tool-uri, memorie, stare), nu doar formularea promptului. Termenul a devenit central odată cu agenții, unde contextul se construiește dinamic pe parcursul a zeci de pași.\n\n**Prompt engineering** se ocupă de textul instrucțiunilor; context engineering de **selecție, ordonare, compresie și ciclul de viață** al informației.\n\n**Tehnici principale:**\n- **Select** — retrieval doar al informației relevante; tool-uri încărcate la nevoie, nu 100 de definiții de tool-uri în fiecare apel.\n- **Compress** — rezumarea istoricului lung, tăierea outputurilor mari de tool-uri, păstrarea doar a câmpurilor necesare.\n- **Write/externalize** — memorie în afara contextului: fișiere de notițe, scratchpad, stare persistentă pe care agentul o citește când îi trebuie.\n- **Isolate** — sub-agenți cu context propriu, curat, care întorc doar un rezumat.\n- **Order & structure** — prefix stabil (pentru prompt caching), delimitatori clari, informația critică la locuri vizibile.\n\n**De ce contează:**\n- calitatea scade cu contextul zgomotos (context rot, distractori);\n- costul și latența cresc cu fiecare token;\n- greșelile rămase în context se propagă (context poisoning).\n\n**Exemplu:** un coding agent nu pune tot repo-ul în context; caută cu grep, citește fișierele relevante, ține un plan într-un fișier și compactează istoricul când se apropie de limită.",
+    "interviewerNote": "Testează dacă e la curent cu practica actuală pentru agenți și poate da tehnici concrete, nu doar definiția.",
+    "followUps": [
+      "Cum ai proiecta memoria unui agent care lucrează ore întregi la o sarcină?",
+      "Ce este context poisoning?"
+    ]
+  },
+  {
+    "id": "prompting-7",
+    "text": "Cum folosești grounding-ul și citările în prompt ca să reduci halucinațiile?",
+    "category": "prompting",
+    "difficulty": "easy",
+    "tags": [
+      "grounding",
+      "citations",
+      "hallucination"
+    ],
+    "answerMd": "Grounding = legi răspunsul de **surse furnizate explicit** și ceri modelului să nu iasă din ele; citările fac legătura verificabilă.\n\n**Tehnici în prompt:**\n- Pune sursele în context, delimitate și **numerotate** (`<doc id=\"3\">...</doc>`).\n- Instrucțiune clară: „Răspunde doar pe baza documentelor. Dacă informația nu apare, spune explicit că nu este în surse.”\n- **Citare per afirmație**: fiecare propoziție factuală urmată de `[doc 3]`.\n- **Quote-first** pentru documente lungi: întâi extrage citatele relevante, apoi răspunde pe baza lor.\n- Permite și încurajează răspunsul „nu știu”; nu forța un răspuns complet.\n- Temperature scăzut pentru Q&A factual.\n\n**Verificare în sistem (promptul singur nu ajunge):**\n- verifici automat că ID-urile citate există și că textul citat apare în sursă;\n- un judge (LLM sau NLI) verifică dacă afirmația e susținută de pasajul citat;\n- măsori faithfulness pe un set de evaluare.\n\n**Limită:** CoT ajută raționamentul, dar nu garantează adevărul; fără surse, modelul poate raționa corect pornind de la premise inventate. Unele API-uri oferă citări native, care leagă răspunsul de pasaje exacte și sunt mai fiabile decât citările generate liber.",
+    "interviewerNote": "Caută combinația prompt + verificare automată; un răspuns doar despre formularea promptului e incomplet.",
+    "followUps": []
+  },
+  {
+    "id": "embeddings-vectordb-1",
+    "text": "Ce sunt embeddings și de ce le folosim pentru căutare prin similaritate într-o bază vectorială?",
+    "category": "embeddings-vectordb",
+    "difficulty": "easy",
+    "tags": [
+      "embeddings",
+      "semantic-search",
+      "vector-db"
+    ],
+    "answerMd": "Un embedding este un **vector dens** (de ex. 768–3072 dimensiuni) produs de un model, astfel încât textele cu **sens apropiat** ajung la vectori apropiați în spațiu.\n\n**De ce sunt utile:**\n- căutare **semantică**: „cum resetez parola” găsește „recuperarea contului” chiar fără cuvinte comune;\n- funcționează și cross-lingual sau multimodal (text–imagine) cu modelele potrivite;\n- comparația e rapidă: o operație de produs scalar.\n\n**Flux într-o bază vectorială:**\n1. **Indexare** — documentele sunt împărțite în chunk-uri, fiecare chunk → embedding, stocat cu ID, text și metadate.\n2. **Interogare** — întrebarea → embedding cu **același model** → cei mai apropiați k vecini (ANN) → chunk-urile returnate.\n\n**Limitări de știut:**\n- slabe la potriviri exacte (coduri de produs, ID-uri, nume rare) → de aici hybrid search cu BM25;\n- similaritatea nu înseamnă relevanță sau corectitudine;\n- schimbarea modelului de embedding cere **re-indexare completă** (vectorii din modele diferite nu sunt comparabili).",
+    "interviewerNote": "Verifică înțelegerea intuitivă și cunoașterea limitărilor (potriviri exacte, re-indexare).",
+    "followUps": [
+      "Ce se întâmplă dacă indexezi cu un model de embedding și interoghezi cu altul?"
+    ]
+  },
+  {
+    "id": "embeddings-vectordb-2",
+    "text": "Compară cosine similarity, dot product și distanța euclidiană. Când contează alegerea?",
+    "category": "embeddings-vectordb",
+    "difficulty": "easy",
+    "tags": [
+      "cosine",
+      "dot-product",
+      "euclidean"
+    ],
+    "answerMd": "Toate trei măsoară cât de apropiați sunt doi vectori, dar tratează diferit **magnitudinea**.\n\n- **Cosine similarity** = `a·b / (‖a‖‖b‖)` — doar unghiul, ignoră lungimea; interval [−1, 1]. Standard pentru text.\n- **Dot product** = `a·b` — unghiul **și** magnitudinea; vectorii lungi primesc scoruri mai mari. Cel mai rapid.\n- **Euclidean (L2)** = `‖a − b‖` — distanța geometrică; mai mic = mai similar.\n\n**Legătura importantă:** dacă vectorii sunt **normalizați L2** (lungime 1), cele trei dau **aceeași ordine**: cosine = dot product, iar `‖a−b‖² = 2 − 2·cos`. De aceea multe sisteme normalizează și folosesc dot product pentru viteză.\n\n**Când contează:**\n- folosește metrica cu care a fost **antrenat** modelul de embedding (documentația o specifică);\n- dacă vectorii nu sunt normalizați și magnitudinea codifică ceva (popularitate, încredere — de ex. în recomandări), dot product o păstrează, cosine o elimină;\n- metrica indexului ANN trebuie să coincidă cu cea folosită la interogare.\n\n**Alte metode:** distanța Manhattan (L1), Jaccard/Hamming pentru vectori binari (embeddings cuantizate binar).",
+    "interviewerNote": "Urmărește dacă știe echivalența la vectori normalizați și regula „folosește metrica modelului”.",
+    "followUps": []
+  },
+  {
+    "id": "embeddings-vectordb-3",
+    "text": "Ce este Approximate Nearest Neighbor search și cum funcționează HNSW? Ce parametri ajustezi?",
+    "category": "embeddings-vectordb",
+    "difficulty": "hard",
+    "tags": [
+      "ann",
+      "hnsw",
+      "ivf",
+      "quantization"
+    ],
+    "answerMd": "**ANN** găsește vecini „suficient de apropiați” fără a compara interogarea cu toți vectorii; renunți la puțin recall pentru căutare sub-liniară. Căutarea exactă (brute force) e O(N·d) și nu scalează la zeci de milioane de vectori cu latență de milisecunde.\n\n**HNSW (Hierarchical Navigable Small World):**\n- un **graf de proximitate pe mai multe niveluri**; nivelurile de sus sunt rare (legături lungi, „autostrăzi”), nivelul 0 conține toți vectorii;\n- căutarea pornește de sus, merge greedy spre vecinul mai apropiat de interogare, coboară nivel cu nivel și rafinează la bază;\n- complexitate aproximativ logaritmică; recall foarte bun.\n\n**Parametri:**\n- `M` — numărul de legături per nod: mai mare → recall mai bun, mai multă memorie;\n- `efConstruction` — lățimea căutării la construire: index mai bun, construire mai lentă;\n- `efSearch` — lățimea căutării la interogare: **butonul principal recall vs latență**, ajustabil la runtime.\n\n**Dezavantaje HNSW:** memorie mare (vectori + graf în RAM), ștergerile sunt costisitoare, construire lentă.\n\n**Alternative:**\n- **IVF** — clustering k-means, cauți doar în `nprobe` clustere apropiate;\n- **PQ / scalar / binary quantization** — comprimă vectorii, reduce memoria de 4–32×, de obicei cu rescoring pe vectorii completi;\n- **DiskANN** — index pe SSD pentru volume foarte mari.\n\n**Practică:** măsori recall@k al ANN față de brute force pe un eșantion și ajustezi `efSearch` până atingi ținta de latență.",
+    "interviewerNote": "Caută intuiția structurii pe niveluri și cunoașterea compromisurilor recall/latență/memorie cu parametrii concreți.",
+    "followUps": [
+      "Cum interacționează filtrele de metadate cu HNSW?"
+    ]
+  },
+  {
+    "id": "embeddings-vectordb-4",
+    "text": "Care este diferența dintre insert și query într-o bază vectorială? Ce câmpuri stochezi la insert și ce trimiți la query?",
+    "category": "embeddings-vectordb",
+    "difficulty": "easy",
+    "tags": [
+      "vector-db",
+      "metadata",
+      "ingestion"
+    ],
+    "answerMd": "La **insert** persiști vectorul plus tot ce îți trebuie pentru filtrare, afișare și trasabilitate; la **query** trimiți vectorul întrebării plus parametrii de căutare.\n\n**La insert (per chunk):**\n- `id` stabil (de ex. `doc_id#chunk_n`) — pentru upsert și ștergere;\n- `vector` — embedding-ul chunk-ului;\n- `text` — conținutul chunk-ului (sau o referință la el);\n- **metadate**: `doc_id`, `source`/URL, titlu, secțiune, pagină, `created_at`/`updated_at`, limbă, tip document, **tenant_id**, **ACL / roluri permise**, versiunea modelului de embedding, hash de conținut (pentru a detecta schimbări).\n\n**La query:**\n- vectorul întrebării (același model și aceeași normalizare);\n- `top_k`;\n- **filtre de metadate** (tenant, permisiuni, dată, tip);\n- opțional: prag de scor, parametri ANN (`efSearch`), ce câmpuri să returneze, query text pentru componenta sparse în hybrid search.\n\n**Note practice:**\n- pune **index** pe câmpurile de metadate pe care filtrezi;\n- ingestia trebuie să fie **idempotentă** (upsert pe ID, ștergerea chunk-urilor vechi când documentul se schimbă);\n- păstrează versiunea modelului de embedding ca să poți re-indexa controlat.",
+    "interviewerNote": "Urmărește dacă gândește la ACL, tenant, versionare și idempotență, nu doar „vector + text”.",
+    "followUps": [
+      "Cum gestionezi actualizarea unui document deja indexat?"
+    ]
+  },
+  {
+    "id": "embeddings-vectordb-5",
+    "text": "Care este diferența dintre căutarea pur vectorială și căutarea cu filtre de metadate? Ce înseamnă pre-filtering vs post-filtering?",
+    "category": "embeddings-vectordb",
+    "difficulty": "medium",
+    "tags": [
+      "metadata-filtering",
+      "pre-filtering",
+      "post-filtering"
+    ],
+    "answerMd": "Căutarea pur vectorială returnează cei mai similari k vectori din tot indexul; cu **filtre de metadate** restrângi spațiul la documentele care respectă condiții structurate (tenant, dată, tip, permisiuni).\n\n**Pre-filtering:** aplici filtrul **în timpul** căutării — ANN caută doar printre vectorii eligibili.\n- ✅ rezultatele respectă garantat filtrul și primești k rezultate dacă există;\n- ⚠️ la filtre foarte selective, graful HNSW poate deveni „deconectat” pentru subset; bazele moderne compensează (filtrare integrată în traversare, fallback la brute force pe subseturi mici).\n\n**Post-filtering:** cauți top-N vectorial, apoi elimini ce nu trece filtrul.\n- ✅ simplu și rapid;\n- ⚠️ poți rămâne cu mult mai puțin de k rezultate sau zero dacă filtrul e selectiv; trebuie să supra-eșantionezi.\n\n**Când contează:**\n- **securitate / multi-tenancy** — filtrarea pe permisiuni trebuie să fie **în query** (pre-filter) sau prin partiționare (namespace/colecție per tenant), niciodată doar post-procesare în aplicație;\n- interogări cu constrângeri clare („contracte din 2025”) — filtrul crește precizia mult mai sigur decât similaritatea;\n- uneori un LLM extrage filtrele din întrebare (self-query retriever).",
+    "interviewerNote": "Caută înțelegerea compromisului pre/post și legătura cu securitatea.",
+    "followUps": []
+  },
+  {
+    "id": "embeddings-vectordb-6",
+    "text": "Cum alegi un model de embedding pentru un sistem de retrieval?",
+    "category": "embeddings-vectordb",
+    "difficulty": "medium",
+    "tags": [
+      "embedding-model",
+      "mteb",
+      "matryoshka"
+    ],
+    "answerMd": "Îl alegi pe baza **performanței pe datele tale**, nu doar a clasamentului public, ținând cont de limbă, cost, latență și operare.\n\n**Criterii:**\n- **Calitate pe domeniul tău** — MTEB e un punct de plecare (filtrează pe taskul de *retrieval* și pe limbă), dar construiește un mic set de evaluare propriu (întrebări + documente relevante) și măsoară Recall@k / nDCG.\n- **Limbă** — pentru română sau conținut mixt, modele **multilinguale**.\n- **Lungimea maximă de input** — trebuie să acopere dimensiunea chunk-urilor.\n- **Dimensiunea vectorului** — mai mare = posibil mai bun, dar mai multă memorie și latență. Modelele **Matryoshka** permit trunchierea vectorului (de ex. 3072 → 768) cu pierdere mică.\n- **API vs self-hosted** — API: simplu, dar dependență de vendor, cost per token, date trimise extern; self-hosted (sentence-transformers, TEI): control, cost fix, necesită GPU.\n- **Asimetrie query/document** — unele modele cer prefixe sau instrucțiuni diferite pentru query și pentru document.\n- **Domeniu specific** (cod, juridic, medical) — modele specializate sau fine-tuning pe perechi din domeniu.\n\n**Operațional:** schimbarea modelului înseamnă **re-embedding complet**; versionează modelul în metadate și planifică migrarea (index paralel, comutare după evaluare).",
+    "interviewerNote": "Urmărește dacă propune evaluare pe date proprii și se gândește la costul migrării.",
+    "followUps": [
+      "Cum ai face fine-tuning unui model de embedding pentru un domeniu specific?"
+    ]
+  },
+  {
+    "id": "embeddings-vectordb-7",
+    "text": "Compară bi-encoders, cross-encoders, sparse embeddings (SPLADE/BM25) și late interaction (ColBERT). Cum le combini într-un pipeline?",
+    "category": "embeddings-vectordb",
+    "difficulty": "hard",
+    "tags": [
+      "bi-encoder",
+      "cross-encoder",
+      "sparse",
+      "colbert"
+    ],
+    "answerMd": "Diferă prin **cum interacționează query-ul cu documentul** și, deci, prin compromisul precizie–cost.\n\n- **Bi-encoder (dense)** — query și document codate **separat** într-un vector fiecare; documentele se pre-calculează, căutarea e ANN. Rapid, scalabil, bun semantic, slab la termeni exacți.\n- **Sparse** — BM25 (statistic) sau **SPLADE** (învățat: ponderi pe termenii vocabularului, inclusiv expansiune). Excelent la cuvinte cheie, ID-uri, nume; folosește index inversat.\n- **Late interaction (ColBERT)** — câte un vector **per token**; scorul = suma, pentru fiecare token din query, a similarității maxime cu tokenii documentului (MaxSim). Mai precis decât bi-encoderul, dar index mult mai mare.\n- **Cross-encoder** — query + document intră **împreună** în model, care dă direct un scor de relevanță. Cel mai precis, dar trebuie rulat pentru fiecare pereche → imposibil pe tot corpusul.\n\n**Pipeline tipic (retrieve → rerank):**\n1. **Retrieval larg**: dense + sparse în paralel (hybrid), fiecare top 50–100;\n2. **Fuziune** cu RRF;\n3. **Reranking** cu cross-encoder (sau un LLM) pe top 50 → top 5–10;\n4. LLM-ul primește doar top-ul final.\n\nAstfel ai recall de la etapa ieftină și precizie de la cea scumpă. Măsori fiecare etapă separat: Recall@100 pentru retrieval, nDCG@10 după rerank.",
+    "interviewerNote": "Caută înțelegerea compromisului precizie/cost și a arhitecturii în cascadă.",
+    "followUps": []
+  },
+  {
+    "id": "embeddings-vectordb-8",
+    "text": "Când ai alege pgvector (sau vector search în baza existentă) în loc de o bază vectorială dedicată?",
+    "category": "embeddings-vectordb",
+    "difficulty": "medium",
+    "tags": [
+      "pgvector",
+      "vector-db",
+      "architecture"
+    ],
+    "answerMd": "Pentru majoritatea aplicațiilor la scară mică–medie, **vector search în baza pe care o ai deja** (Postgres + pgvector, OpenSearch/Elasticsearch, MongoDB) este alegerea pragmatică; o bază dedicată se justifică la scară mare sau cerințe speciale.\n\n**pgvector / baza existentă — avantaje:**\n- o singură sursă de adevăr: datele relaționale, metadatele și vectorii în aceeași tranzacție;\n- **filtre SQL și JOIN-uri** native, permisiuni și RLS existente;\n- backup, monitorizare și echipă de operare deja existente;\n- suportă HNSW și IVFFlat; până la câteva milioane – zeci de milioane de vectori merge bine cu tuning.\n\n**Bază dedicată (Qdrant, Weaviate, Milvus, Pinecone etc.) când:**\n- sute de milioane – miliarde de vectori, QPS mare;\n- ai nevoie de cuantizare avansată, sharding automat, hybrid search integrat, multi-tenancy la scară;\n- vrei serviciu complet gestionat pentru căutare și echipa nu vrea să facă tuning pe Postgres.\n\n**Criterii de decizie:** volum și creștere, latență țintă, complexitatea filtrelor, consistența cu datele tranzacționale, costul operațional și competența echipei. Fă un benchmark pe datele tale (recall vs latență cu filtrele reale), nu pe cifre de marketing.",
+    "interviewerNote": "Urmărește o decizie pragmatică bazată pe scară și operare, nu entuziasm pentru tehnologie nouă.",
+    "followUps": []
+  },
+  {
+    "id": "rag-1",
+    "text": "Ce este RAG (Retrieval-Augmented Generation) și ce probleme rezolvă?",
+    "category": "rag",
+    "difficulty": "easy",
+    "tags": [
+      "rag",
+      "retrieval",
+      "grounding"
+    ],
+    "answerMd": "RAG înseamnă că, înainte de generare, **recuperezi informație relevantă** dintr-o sursă externă și o pui în prompt, iar LLM-ul răspunde pe baza ei.\n\n**Probleme rezolvate:**\n- **Cunoaștere privată** — documentele interne ale companiei nu sunt în datele de antrenare.\n- **Actualitate** — informația se schimbă fără re-antrenarea modelului; actualizezi indexul.\n- **Halucinații** — răspunsul e ancorat în surse; poți cere și verifica citări.\n- **Trasabilitate** — utilizatorul vede de unde vine răspunsul.\n- **Control al accesului** — filtrezi ce documente are voie să vadă fiecare utilizator.\n- **Cost** — mai ieftin și mai rapid de actualizat decât fine-tuning-ul pentru cunoaștere.\n\n**Componente de bază:** ingestie (parsare, chunking, embedding, indexare) → retrieval (vector/hybrid, filtre, reranking) → generare (prompt cu context, citări) → evaluare.\n\n**Ce nu rezolvă singur:** retrieval prost = răspuns prost („garbage in, garbage out”); întrebări care cer agregare peste tot corpusul („care sunt temele principale?”) — acolo ajută GraphRAG sau abordări agentice.",
+    "interviewerNote": "Verifică motivația (cunoaștere privată, actualitate, trasabilitate) și conștiința limitelor.",
+    "followUps": [
+      "Ce tip de întrebări rezolvă prost un RAG clasic?"
+    ]
+  },
+  {
+    "id": "rag-2",
+    "text": "Descrie un pipeline RAG end-to-end, de la ingestia documentelor la răspuns. Unde intervin embedding-urile și baza vectorială?",
+    "category": "rag",
+    "difficulty": "medium",
+    "tags": [
+      "rag-pipeline",
+      "ingestion",
+      "retrieval"
+    ],
+    "answerMd": "Un pipeline RAG are două fluxuri: **offline (ingestie)** și **online (interogare)**.\n\n**Ingestie (offline):**\n1. **Load & parse** — PDF, HTML, DOCX, tabele; extragi text curat și structura (titluri, secțiuni). Calitatea parsării e adesea cel mai subestimat factor.\n2. **Chunking** — împarți în bucăți cu sens (după structură, cu overlap), păstrând titlul secțiunii.\n3. **Enrichment** — metadate (sursă, dată, ACL, tenant), opțional rezumate sau context adăugat chunk-ului.\n4. **Embedding** — fiecare chunk → vector cu modelul de embedding.\n5. **Indexare** — upsert în baza vectorială (și în indexul BM25 pentru hybrid).\n\n**Interogare (online):**\n1. **Query processing** — rescriere (istoric de conversație → întrebare autonomă), eventual descompunere sau extragere de filtre.\n2. **Embedding al întrebării** cu **același model**.\n3. **Retrieval** — ANN în baza vectorială + BM25, cu filtre de permisiuni; fuziune RRF.\n4. **Reranking** — cross-encoder pe top-N → top-k.\n5. **Construirea promptului** — instrucțiuni, chunk-uri numerotate cu sursa, întrebarea.\n6. **Generare** — răspuns cu citări; „nu știu” dacă contextul nu acoperă.\n7. **Post-procesare** — validare citări, guardrails, logare pentru evaluare.\n\n**Embedding-urile** apar de două ori: la ingestie (documente) și la interogare (întrebare); **baza vectorială** e indexul care face legătura dintre ele.",
+    "interviewerNote": "Caută un pipeline complet, cu atenție la parsare, permisiuni și query rewriting, nu doar „embed + search + LLM”.",
+    "followUps": [
+      "Cum tratezi întrebările de follow-up într-o conversație („și pentru anul trecut?”)?"
+    ]
+  },
+  {
+    "id": "rag-3",
+    "text": "Ce strategii de chunking cunoști și cum alegi dimensiunea chunk-urilor?",
+    "category": "rag",
+    "difficulty": "medium",
+    "tags": [
+      "chunking",
+      "overlap",
+      "contextual-retrieval"
+    ],
+    "answerMd": "Chunking-ul determină ce unitate de informație poate fi găsită; chunk-uri prea mici pierd contextul, prea mari diluează embedding-ul și umplu promptul.\n\n**Strategii:**\n- **Fixed-size** (în tokeni) cu **overlap** (10–20%) — simplu, bază bună.\n- **Recursive** — împarte după separatori ierarhici (paragraf → propoziție → cuvânt) până sub limită.\n- **Structure-aware** — după titluri Markdown/HTML, secțiuni, articole de lege, funcții în cod; tabelele păstrate întregi.\n- **Semantic chunking** — taie unde se schimbă subiectul (salt de similaritate între propoziții consecutive).\n- **Parent-child / small-to-big** — cauți pe chunk-uri mici (precizie), trimiți LLM-ului secțiunea părinte (context).\n- **Contextual chunking** — adaugi fiecărui chunk un scurt context (titlul documentului, rezumatul secțiunii), eventual generat de LLM, înainte de embedding.\n\n**Cum alegi dimensiunea:**\n- pornești de la ~300–800 tokeni pentru text narativ, mai mici pentru FAQ, structurale pentru documente juridice/tehnice;\n- ții cont de limita modelului de embedding și de bugetul de context;\n- **măsori**: construiești un set de întrebări cu pasajele relevante și compari Recall@k și calitatea răspunsului pentru mai multe configurații.\n\n**Greșeli frecvente:** chunk-uri care rup tabele sau liste, pierderea titlului secțiunii, ignorarea metadatelor.",
+    "interviewerNote": "Urmărește dacă alegerea e bazată pe structura datelor și pe măsurători, nu pe o cifră magică.",
+    "followUps": [
+      "Cum ai trata un PDF cu multe tabele?"
+    ]
+  },
+  {
+    "id": "rag-4",
+    "text": "Ce este hybrid search? Explică BM25 și Reciprocal Rank Fusion.",
+    "category": "rag",
+    "difficulty": "medium",
+    "tags": [
+      "hybrid-search",
+      "bm25",
+      "rrf"
+    ],
+    "answerMd": "**Hybrid search** combină căutarea **lexicală** (BM25) cu cea **semantică** (dense embeddings), pentru că se completează: BM25 prinde termeni exacți (coduri, nume, acronime), embeddings prind sinonime și parafraze.\n\n**BM25** — scor lexical pentru fiecare termen din query prezent în document:\n- **IDF** — termenii rari contează mai mult;\n- **saturarea frecvenței** (parametrul `k1`, ~1.2–2): a zecea apariție a unui cuvânt adaugă mult mai puțin decât prima, spre deosebire de TF-IDF liniar;\n- **normalizarea lungimii** (parametrul `b`, ~0.75): documentele lungi nu sunt favorizate doar pentru că au mai multe cuvinte.\n- Nu are nevoie de antrenare, e rapid (index inversat), dar nu înțelege sinonime.\n\n**Reciprocal Rank Fusion (RRF)** — combină listele după **rang**, nu după scor (scorurile BM25 și cosine nu sunt comparabile):\n```text\nRRF(d) = Σ_liste 1 / (k + rank_lista(d))      # k tipic = 60\n```\n- documentele aflate sus în ambele liste câștigă;\n- nu necesită normalizare sau calibrare; `k` atenuează dominația primelor poziții.\n\n**Alternativă:** combinație ponderată de scoruri normalizate (`α·dense + (1−α)·sparse`) — mai fină, dar cere tuning.\n\n**Practică:** rulezi ambele căutări (top 50 fiecare), aplici RRF, apoi reranking pe rezultat.",
+    "interviewerNote": "Caută motivația hibridului și înțelegerea de ce RRF folosește ranguri în loc de scoruri.",
+    "followUps": [
+      "Când ar fi BM25 singur mai bun decât dense retrieval?"
+    ]
+  },
+  {
+    "id": "rag-5",
+    "text": "Ce rol are reranking-ul într-un pipeline RAG și ce problemă rezolvă MMR?",
+    "category": "rag",
+    "difficulty": "medium",
+    "tags": [
+      "reranking",
+      "cross-encoder",
+      "mmr"
+    ],
+    "answerMd": "**Reranking-ul** reordonează un set mic de candidați (de ex. top 50 din retrieval) cu un model mai precis și mai scump, ca în prompt să ajungă doar cele mai relevante 5–10 pasaje.\n\n**De ce e nevoie:** bi-encoderele comprimă documentul într-un singur vector independent de întrebare; un **cross-encoder** citește întrebarea și pasajul împreună și judecă relevanța mult mai bine. Opțiuni: cross-encodere open-source, API-uri de reranking, sau un LLM ca reranker (mai scump, flexibil).\n\n**Efect:** precizie mai bună în top-k, context mai scurt → cost mai mic și mai puține distrageri pentru LLM. Cost: latență în plus (zeci–sute de ms).\n\n**MMR (Maximal Marginal Relevance)** rezolvă **redundanța**: top-k poate conține 5 chunk-uri aproape identice (același paragraf în mai multe versiuni de document).\n```text\nMMR = argmax_d [ λ · sim(d, query) − (1−λ) · max_{s∈selectate} sim(d, s) ]\n```\n- selectează iterativ documente relevante **și** diferite de cele deja alese;\n- `λ` aproape de 1 = relevanță, aproape de 0 = diversitate.\n\n**Când folosești MMR:** corpusuri cu duplicate, întrebări care cer mai multe perspective. Reranking-ul optimizează relevanța, MMR diversitatea — se pot combina.",
+    "interviewerNote": "Verifică dacă înțelege de ce cross-encoderul e mai precis și ce problemă diferită rezolvă MMR.",
+    "followUps": []
+  },
+  {
+    "id": "rag-6",
+    "text": "Ce tehnici avansate de RAG cunoști (HyDE, query rewriting/decomposition, parent-child, sentence window) și când le folosești?",
+    "category": "rag",
+    "difficulty": "hard",
+    "tags": [
+      "hyde",
+      "query-decomposition",
+      "parent-child",
+      "advanced-rag"
+    ],
+    "answerMd": "Sunt tehnici care atacă puncte slabe specifice; le adaugi **doar când evaluarea arată problema** pe care o rezolvă.\n\n**Pe partea de query:**\n- **Query rewriting** — transformi întrebarea conversațională în una autonomă și explicită („și anul trecut?” → „Care a fost bugetul IT în 2025?”). Aproape obligatoriu în chat.\n- **Multi-query** — generezi mai multe formulări, cauți cu fiecare, fuzionezi rezultatele; crește recall.\n- **Query decomposition** — întrebări compuse („compară politica de concediu din RO și DE”) → sub-întrebări căutate separat, apoi sinteză.\n- **HyDE** — LLM-ul generează un **răspuns ipotetic**, iar căutarea se face cu embedding-ul acestuia (seamănă mai mult cu documentele decât întrebarea scurtă). Util când întrebările sunt scurte/vagi; riscant dacă răspunsul ipotetic duce în direcția greșită; adaugă un apel LLM.\n- **Self-query / extragere de filtre** — LLM-ul extrage din întrebare filtre de metadate (dată, tip document).\n\n**Pe partea de index:**\n- **Parent-child (small-to-big)** — indexezi chunk-uri mici pentru potrivire precisă, returnezi părintele (secțiunea) pentru context.\n- **Sentence window** — indexezi propoziții, returnezi propoziția plus N vecini.\n- **Auto-merging** — dacă multe chunk-uri copil ale aceluiași părinte sunt recuperate, le înlocuiești cu părintele.\n- **Rezumate / întrebări ipotetice per chunk** indexate pe lângă text.\n\n**Cost:** fiecare tehnică adaugă latență, apeluri LLM și complexitate. Compară pe un golden set înainte de a o păstra.",
+    "interviewerNote": "Caută capacitatea de a lega fiecare tehnică de problema pe care o rezolvă și disciplina de a măsura.",
+    "followUps": [
+      "Ce risc are HyDE pentru întrebări despre fapte foarte specifice?"
+    ]
+  },
+  {
+    "id": "rag-7",
+    "text": "Scorul end-to-end al sistemului RAG a scăzut după o modificare. Cum izolezi cauza (ingestie, chunking, embeddings, retriever, generare)?",
+    "category": "rag",
+    "difficulty": "hard",
+    "tags": [
+      "rag-debugging",
+      "observability",
+      "root-cause"
+    ],
+    "answerMd": "Evaluezi **componentă cu componentă**, de la date spre generare, pe același set de întrebări, comparând versiunea veche cu cea nouă.\n\n**1. Ce s-a schimbat?** Diff de configurație, versiuni de model (embedding, LLM), prompt, date noi, dependențe de parsare. Rulează vechea și noua versiune în paralel.\n\n**2. Ingestie și parsare:**\n- numărul de documente/chunk-uri s-a schimbat brusc?\n- inspectează chunk-uri pentru documentele din întrebările care au picat: text corupt, tabele rupte, OCR prost, metadate lipsă;\n- documentele relevante există în index?\n\n**3. Retrieval (izolat de LLM):**\n- măsoară **Recall@k / MRR / nDCG** pe golden set (întrebare → chunk-uri relevante);\n- dacă recall a scăzut: model de embedding schimbat fără re-indexare, normalizare diferită, filtre greșite, parametri ANN, tokenizare/limbă;\n- verifică separat BM25, dense și pasul de fuziune/reranking.\n\n**4. Construirea contextului:** ordinea chunk-urilor, trunchierea la limita de tokeni, duplicate, deduplicare.\n\n**5. Generare:** dă LLM-ului **contextul corect** (oracle context) — dacă tot greșește, problema e în prompt/model; măsoară faithfulness și answer relevancy.\n\n**6. Evaluatorul însuși:** s-a schimbat modelul judge sau promptul de evaluare?\n\n**Unelte:** tracing per request (query rescris, chunk-uri cu scoruri, prompt final, răspuns), segmentarea erorilor pe tipuri de întrebări, testul de regresie în CI care ar fi trebuit să prindă problema.",
+    "interviewerNote": "Testează gândirea sistematică de debugging: izolarea retrieval-ului de generare și folosirea metricilor pe componente.",
+    "followUps": [
+      "Ce este „oracle context” și de ce e util în debugging?"
+    ]
+  },
+  {
+    "id": "rag-8",
+    "text": "Retrieval-ul aduce documentele corecte, dar modelul tot halucinează. Ce faci la nivel de prompt și de sistem?",
+    "category": "rag",
+    "difficulty": "hard",
+    "tags": [
+      "hallucination",
+      "faithfulness",
+      "mitigation"
+    ],
+    "answerMd": "Dacă retrieval-ul e corect, problema e în **folosirea contextului**; ataci promptul, contextul, modelul și adaugi verificare.\n\n**Diagnostic:** confirmă cu traces că pasajul corect e în promptul final (nu tăiat la trunchiere), apoi clasifică erorile: informație adăugată din cunoașterea proprie, combinare greșită între surse, ignorarea unei negații/condiții, răspuns la altă întrebare.\n\n**Prompt:**\n- instrucțiune explicită: doar din context; „nu știu” dacă lipsește;\n- **citări obligatorii per afirmație**; quote-first (extrage citatele, apoi răspunde);\n- context curat: mai puține chunk-uri, mai relevante, deduplicate, cu sursa și data vizibile; întrebarea la final;\n- temperature scăzut.\n\n**Context:**\n- reranking mai strict, eliminarea pasajelor contradictorii sau învechite (filtru pe dată/versiune);\n- chunk-uri mai mari dacă răspunsul cere context din jur (parent-child).\n\n**Model:** un model mai capabil sau cu reasoning pentru întrebări complexe; fine-tuning pentru stilul „răspunde doar din surse” doar ca ultimă opțiune.\n\n**Verificare post-generare:**\n- verificare automată a citărilor (ID existent, text prezent);\n- judge de **faithfulness** (LLM sau NLI) pe fiecare afirmație; dacă nu e susținută → regenerare, eliminare sau abstention;\n- pentru câmpuri critice (cifre, date) — extracție structurată și comparare exactă cu sursa.\n\n**Monitorizare:** rata de faithfulness în producție pe eșantion, feedback de la utilizatori.",
+    "interviewerNote": "Caută separarea diagnosticului de soluții și un strat de verificare automată, nu doar „schimb promptul”.",
+    "followUps": []
+  },
+  {
+    "id": "rag-9",
+    "text": "Cu modele care au context de 1M tokeni, mai are sens RAG? Cum decizi între RAG și a pune totul în context?",
+    "category": "rag",
+    "difficulty": "hard",
+    "tags": [
+      "long-context",
+      "rag-vs-long-context",
+      "cost"
+    ],
+    "answerMd": "Da — context lung și RAG sunt complementare. Decizia depinde de **mărimea corpusului, frecvența schimbărilor, cost, latență și permisiuni**.\n\n**Long context (totul în prompt) are sens când:**\n- corpusul e mic și stabil (un contract, un repo mic, câteva manuale) — încape confortabil;\n- întrebarea cere **raționament global** peste întregul document (inconsistențe, comparații);\n- vrei simplitate: fără pipeline de ingestie;\n- prefixul e reutilizat → **prompt caching** reduce mult costul și latența.\n\n**RAG are sens când:**\n- corpusul e mare (GB, milioane de documente) — nu încape oricum;\n- **cost/latență per întrebare** contează: 5k tokeni de context vs 500k la fiecare apel;\n- datele se schimbă des;\n- ai **permisiuni per document** — filtrezi ce vede fiecare utilizator;\n- ai nevoie de citări precise și trasabilitate;\n- calitatea scade cu contextul zgomotos (lost in the middle, distractori).\n\n**Abordări hibride (frecvente în 2026):**\n- RAG cu chunk-uri **mai mari** sau documente întregi recuperate, profitând de contextul mare;\n- retrieval pentru a selecta documentele, apoi documentele complete în context;\n- **agentic search** — agentul caută iterativ (grep, căutare, citire de fișiere) în loc de un singur pas de retrieval.\n\n**Cum decizi:** construiești un set de evaluare și compari ambele variante pe acuratețe, cost per întrebare și latență p95.",
+    "interviewerNote": "Caută un răspuns nuanțat, cu criterii concrete și conștiința costului per request, nu „RAG e mort” sau „context lung e inutil”.",
+    "followUps": [
+      "Cum schimbă prompt caching calculul de cost?"
+    ]
+  },
+  {
+    "id": "rag-10",
+    "text": "Ce este agentic RAG și când e mai bun decât un pipeline RAG clasic cu un singur pas de retrieval?",
+    "category": "rag",
+    "difficulty": "medium",
+    "tags": [
+      "agentic-rag",
+      "iterative-retrieval",
+      "multi-hop"
+    ],
+    "answerMd": "În **agentic RAG**, retrieval-ul devine un **tool** pe care un agent îl apelează repetat: decide ce să caute, evaluează ce a găsit, reformulează și caută din nou până are suficiente informații.\n\n**Diferența față de RAG clasic:** pipeline-ul clasic e fix (query → retrieve → generate, un singur pas); agentul are o buclă de raționament.\n\n**Variante:**\n- **Iterative retrieval / IRCoT** — alternează pașii de raționament cu retrieval: fiecare pas de gândire generează o nouă interogare.\n- **Routing** — agentul alege sursa (vector DB, SQL, API, web, knowledge graph).\n- **Corrective / self-reflective RAG** — evaluează relevanța documentelor recuperate; dacă sunt slabe, rescrie query-ul sau folosește alt tool.\n- **Agentic search pe fișiere** — grep, glob, citire de fișiere (abordarea coding agents).\n\n**Când e mai bun:**\n- întrebări **multi-hop** („Cine e managerul echipei care a lansat produsul X?”);\n- surse eterogene;\n- întrebări vagi care cer clarificare sau explorare.\n\n**Costuri:** mai multe apeluri LLM → latență și cost mai mari, comportament mai greu de prezis și de evaluat (trebuie evaluată și traiectoria).\n\n**Practică:** pornești cu RAG clasic; treci la agentic doar pentru clasele de întrebări unde evaluarea arată că un singur pas nu ajunge, eventual cu un router care alege calea simplă sau cea agentică.",
+    "interviewerNote": "Urmărește dacă știe compromisul cost/latență și nu recomandă agenți implicit.",
+    "followUps": []
+  },
+  {
+    "id": "graphrag-1",
+    "text": "Ce sunt un knowledge graph, o ontologie și o bază de date de tip graf?",
+    "category": "graphrag",
+    "difficulty": "easy",
+    "tags": [
+      "knowledge-graph",
+      "ontology",
+      "graph-database"
+    ],
+    "answerMd": "- **Knowledge graph (KG)** — reprezentarea cunoașterii ca **entități (noduri)** și **relații (muchii)** cu proprietăți: `(Ana) -[LUCREAZĂ_LA]-> (Firma X)`. Permite interogări pe conexiuni, raționament multi-hop și integrarea surselor diferite.\n- **Ontologie** — **schema conceptuală** a domeniului: clase (Persoană, Companie), relații permise (lucrează_la: Persoană → Companie), ierarhii (Manager este o Persoană), constrângeri și reguli de inferență. Dă vocabular comun și sens formal datelor.\n- **Bază de date graf** — sistemul de stocare și interogare optimizat pentru traversări: **property graph** (Neo4j, Memgraph, Neptune, cu Cypher/GQL) sau **triple store RDF** (GraphDB, Stardog, Jena, cu SPARQL).\n\n**Relația dintre ele:** ontologia definește *ce poate exista*, KG-ul conține *ce există efectiv*, iar baza graf e *unde* îl stochezi și îl interoghezi.\n\n**De ce contează în GenAI:** KG-urile dau LLM-ului fapte structurate și relații explicite — utile pentru întrebări multi-hop, agregări și explicabilitate, unde căutarea vectorială pe chunk-uri e slabă.",
+    "interviewerNote": "Verifică distincția clară schemă vs date vs stocare.",
+    "followUps": []
+  },
+  {
+    "id": "graphrag-2",
+    "text": "Cum funcționează GraphRAG (în stilul Microsoft)? Explică indexarea, community summaries și diferența dintre local search și global search.",
+    "category": "graphrag",
+    "difficulty": "hard",
+    "tags": [
+      "graphrag",
+      "community-summaries",
+      "local-search",
+      "global-search"
+    ],
+    "answerMd": "GraphRAG construiește din documente un **knowledge graph extras de LLM** și **rezumate ierarhice pe comunități**, ca să poată răspunde și la întrebări care privesc tot corpusul, nu doar câteva pasaje.\n\n**Indexare:**\n1. Documentele se împart în text units (chunk-uri).\n2. Un LLM extrage din fiecare chunk **entități**, **relații** (cu descrieri) și opțional claims.\n3. Entitățile identice se unifică; descrierile multiple se rezumă.\n4. **Community detection** ierarhic (algoritmul **Leiden**) grupează entitățile strâns conectate pe mai multe niveluri.\n5. Un LLM scrie un **community report** pentru fiecare comunitate, la fiecare nivel (teme, entități cheie, relații).\n6. Se calculează embeddings pentru entități, chunk-uri, rapoarte.\n\n**Local search** — pentru întrebări despre **entități specifice** („Ce relații are compania X cu furnizorul Y?”): găsește entitățile relevante (prin embeddings), extinde la vecini, relații, text units și rapoartele comunităților lor, apoi construiește contextul.\n\n**Global search** — pentru întrebări de **sensemaking** pe tot corpusul („Care sunt temele principale?”): **map-reduce** peste community reports la un nivel ales — fiecare raport produce un răspuns parțial cu scor de relevanță, apoi răspunsurile se agregă. RAG-ul vectorial clasic eșuează aici, pentru că nu există un singur chunk care să conțină răspunsul.\n\n**DRIFT search** combină cele două: pornește de la rapoarte de comunitate, apoi rafinează cu căutări locale.\n\n**Compromisuri:** indexarea e **scumpă** (multe apeluri LLM pe tot corpusul) și greu de actualizat incremental; calitatea depinde de extracție. Variante ca **LazyGraphRAG** amână munca LLM la momentul interogării pentru a reduce costul de indexare.",
+    "interviewerNote": "Testează dacă cunoaște GraphRAG efectiv (comunități, map-reduce global) și nu doar „vector search + graf”.",
+    "followUps": [
+      "De ce este global search scump la interogare și cum alegi nivelul comunităților?",
+      "Cum ai actualiza indexul când se adaugă documente noi?"
+    ]
+  },
+  {
+    "id": "graphrag-3",
+    "text": "Când ai folosi GraphRAG sau un knowledge graph în loc de (sau pe lângă) RAG vectorial?",
+    "category": "graphrag",
+    "difficulty": "medium",
+    "tags": [
+      "graphrag",
+      "vector-rag",
+      "decision"
+    ],
+    "answerMd": "Folosești un graf când întrebările depind de **relații, structură sau agregare**, nu doar de găsirea unui pasaj similar.\n\n**Graful ajută la:**\n- **Multi-hop** — „Ce proiecte au fost afectate de furnizorul care a întârziat livrarea în martie?” cere trecerea prin mai multe entități.\n- **Întrebări globale** — teme, tendințe, rezumate pe tot corpusul (GraphRAG global search).\n- **Agregări și numărare** — „câți clienți din Germania folosesc produsul X” (mai bine pe date structurate / Cypher decât pe chunk-uri).\n- **Explicabilitate** — calea din graf arată de ce s-a ajuns la răspuns.\n- **Date deja relaționale** prin natura lor (organigrame, lanțuri de aprovizionare, dependențe software, fraudă).\n\n**RAG vectorial e suficient pentru:** întrebări factuale locale („Care e politica de concediu?”), documentație, FAQ — mai ieftin și mai simplu.\n\n**Costuri ale grafului:** extracția entităților cu LLM (scumpă, cu erori), entity resolution, schemă de întreținut, actualizări incrementale complicate.\n\n**Abordare hibridă frecventă:** căutare vectorială pentru a găsi punctele de intrare (entități sau chunk-uri), apoi **expansiune în graf** pe vecini și relații; sau un agent care alege între vector search și interogări **text-to-Cypher/SPARQL** pe graf.",
+    "interviewerNote": "Urmărește criterii concrete de alegere și conștiința costului de construire și întreținere a grafului.",
+    "followUps": []
+  },
+  {
+    "id": "graphrag-4",
+    "text": "Property graph vs RDF triple store: care sunt diferențele și când îl alegi pe fiecare?",
+    "category": "graphrag",
+    "difficulty": "medium",
+    "tags": [
+      "property-graph",
+      "rdf",
+      "triple-store"
+    ],
+    "answerMd": "Ambele modelează grafuri, dar provin din lumi diferite: **property graph** din ingineria aplicațiilor, **RDF** din web semantic și integrarea de date.\n\n| | Property graph | RDF triple store |\n|---|---|---|\n| Model | noduri și muchii cu **etichete și proprietăți** (key-value) | **triple** subiect–predicat–obiect, totul identificat prin **IRI** |\n| Proprietăți pe relații | native | prin reificare, named graphs sau RDF-star |\n| Schemă | flexibilă, adesea implicită | ontologii formale (RDFS/OWL), validare SHACL |\n| Interogare | Cypher, GQL (standard ISO), Gremlin | SPARQL (standard W3C) |\n| Inferență | limitată, în aplicație | raționament pe ontologie (reasoners) |\n| Exemple | Neo4j, Memgraph, Neptune | GraphDB, Stardog, Jena, Neptune |\n\n**Alegi property graph când:** construiești o aplicație (recomandări, fraudă, GraphRAG), vrei productivitate și traversări rapide, schema evoluează des.\n\n**Alegi RDF când:** ai nevoie de **interoperabilitate** și identificatori globali, integrezi date din multe organizații sau standarde publice (biomedical, guvernamental, linked data), vrei inferență formală și semantică precisă.\n\nMulte proiecte GraphRAG folosesc property graphs; RDF apare unde există deja ontologii standard în domeniu.",
+    "interviewerNote": "Verifică dacă poate argumenta alegerea prin cerințe (interoperabilitate vs productivitate), nu prin preferință.",
+    "followUps": []
+  },
+  {
+    "id": "graphrag-5",
+    "text": "Ce sunt RDF, RDFS, OWL, SHACL și SPARQL și cum se leagă între ele?",
+    "category": "graphrag",
+    "difficulty": "easy",
+    "tags": [
+      "rdf",
+      "owl",
+      "sparql",
+      "shacl"
+    ],
+    "answerMd": "Sunt straturi ale stack-ului de web semantic (standarde W3C), fiecare cu alt rol:\n\n- **RDF** — **modelul de date**: totul e o triplă `subiect – predicat – obiect`, cu resurse identificate prin **IRI**. Ex.: `ex:Ana ex:lucreazăLa ex:FirmaX`. Serializări: Turtle, JSON-LD, RDF/XML.\n- **RDFS** — **vocabular de schemă de bază**: clase (`rdfs:Class`), ierarhii (`rdfs:subClassOf`), domeniul și codomeniul proprietăților.\n- **OWL** — **ontologii expresive** bazate pe logică descriptivă: echivalențe, disjuncții, cardinalități, proprietăți tranzitive/inverse. Un **reasoner** poate deduce fapte noi (dacă Ana e Manager și Manager ⊑ Angajat, atunci Ana e Angajat).\n- **SHACL** — **validare**: forme (shapes) care verifică dacă datele respectă constrângeri („fiecare Factură are exact un total”). OWL folosește presupunerea lumii deschise (lipsa unui fapt ≠ fals), de aceea pentru validare se folosește SHACL.\n- **SPARQL** — **limbajul de interogare** (similar SQL pentru triple): pattern matching pe triple, filtre, agregări.\n\nAlte standarde întâlnite: **SKOS** (taxonomii, tezaure), **PROV-O** (proveniența datelor), **R2RML/RML** (maparea datelor relaționale sau CSV/JSON în RDF).\n\n**Pe scurt:** RDF = date, RDFS/OWL = semantică și inferență, SHACL = validare, SPARQL = interogare.",
+    "interviewerNote": "Vrea rolul fiecărui standard și, ideal, distincția OWL (inferență, lume deschisă) vs SHACL (validare).",
+    "followUps": []
+  },
+  {
+    "id": "graphrag-6",
+    "text": "Cum faci entity resolution când construiești un knowledge graph din text extras cu LLM (de exemplu „IBM”, „I.B.M.” și „International Business Machines”)?",
+    "category": "graphrag",
+    "difficulty": "hard",
+    "tags": [
+      "entity-resolution",
+      "fuzzy-matching",
+      "embeddings"
+    ],
+    "answerMd": "Entity resolution decide care mențiuni se referă la **aceeași entitate reală**; fără ea graful se fragmentează în noduri duplicate și interogările multi-hop eșuează.\n\n**Pipeline în trepte (ieftin → scump):**\n1. **Normalizare** — litere mici, eliminarea punctuației și a sufixelor juridice („S.R.L.”, „Inc.”), diacritice, spații.\n2. **Exact match** pe forma normalizată și pe identificatori puternici (CUI, ISIN, email, URL) — precizie maximă.\n3. **Blocking** — grupezi candidații (după tip de entitate, prima literă, token comun) ca să nu compari totul cu totul (O(n²)).\n4. **Fuzzy matching** — Jaro-Winkler, Levenshtein, similaritate pe tokeni; prinde greșeli de scriere și variații.\n5. **Embedding similarity** — pe nume + descriere + context; prinde sinonime și abrevieri („IBM” ↔ „International Business Machines”).\n6. **LLM sau model de clasificare** pentru cazurile ambigue din zona de prag, cu contextul ambelor entități.\n\n**Decizia de merge:**\n- combini semnalele într-un scor (ponderat sau un clasificator antrenat pe perechi etichetate);\n- **praguri diferite pe tip de entitate**; la incertitudine, nu unifici (un merge greșit e mai greu de reparat decât un duplicat);\n- verifici conflicte de atribute (aceeași denumire, dar țări diferite → entități diferite: „Apple” fruct vs companie).\n\n**Operațional:** păstrezi mențiunile originale și proveniența (pentru a putea desface un merge), un ID canonic, eventual legare la o bază externă (Wikidata), și măsori precizia/recall pe un set etichetat manual.",
+    "interviewerNote": "Caută abordarea în cascadă, controlul costului (blocking) și precauția față de merge-urile greșite.",
+    "followUps": []
+  },
+  {
+    "id": "graphrag-7",
+    "text": "Ce sunt community detection (Louvain/Leiden) și PageRank și cum le folosești într-un graf de documente sau entități?",
+    "category": "graphrag",
+    "difficulty": "medium",
+    "tags": [
+      "community-detection",
+      "leiden",
+      "pagerank"
+    ],
+    "answerMd": "Sunt algoritmi de analiză a grafului care dau **structură** (grupuri) și **importanță** (centralitate) — ambele utile pentru retrieval și rezumare.\n\n**Community detection:**\n- găsește grupuri de noduri **dens conectate între ele** și slab conectate cu restul;\n- **Louvain** maximizează **modularitatea** prin mutări locale de noduri și agregare iterativă; rapid, dar poate produce comunități slab conectate intern;\n- **Leiden** îmbunătățește Louvain: garantează comunități bine conectate și converge mai bine — de aceea îl folosește GraphRAG pentru comunitățile ierarhice;\n- **Utilizări:** rezumate pe teme (community reports), organizarea corpusului, detecția de clustere (fraudă, subiecte).\n\n**PageRank:**\n- un nod e important dacă e referit de noduri importante; scorul e probabilitatea staționară a unui „random surfer” care urmează muchii și, cu o probabilitate (damping ~0.85), sare aleator;\n- **Personalized PageRank** pornește saltul doar din nodurile relevante pentru interogare → clasează entitățile importante *în raport cu întrebarea* (folosit de abordări ca HippoRAG);\n- **Utilizări:** reranking de entități/documente, alegerea nodurilor centrale pentru context, prioritizarea entităților în rezumate.\n\n**Altele utile:** degree/betweenness centrality, shortest path pentru explicarea legăturilor dintre două entități.",
+    "interviewerNote": "Verifică intuiția algoritmilor și legătura concretă cu retrieval-ul (Leiden în GraphRAG, Personalized PageRank).",
+    "followUps": []
+  },
+  {
+    "id": "graphrag-8",
+    "text": "Prin ce diferă o ontologie de o schemă de bază de date?",
+    "category": "graphrag",
+    "difficulty": "easy",
+    "tags": [
+      "ontology",
+      "schema",
+      "knowledge-graph"
+    ],
+    "answerMd": "O schemă de bază de date descrie **cum sunt stocate datele** pentru o aplicație; o ontologie descrie **ce înseamnă conceptele** unui domeniu și cum se raportează între ele, independent de stocare.\n\n| | Schemă DB | Ontologie |\n|---|---|---|\n| Scop | structura și integritatea datelor unei aplicații | sens partajat, interoperabilitate, inferență |\n| Elemente | tabele, coloane, tipuri, chei, constrângeri | clase, ierarhii, proprietăți, axiome |\n| Presupunere | **lume închisă** — ce nu e în DB e fals | **lume deschisă** — ce nu e declarat e necunoscut |\n| Inferență | nu (doar constrângeri) | da — un reasoner deduce fapte noi |\n| Identitate | chei locale | IRI globale, reutilizabile între sisteme |\n| Evoluție | migrații | extindere, reutilizare de ontologii standard (schema.org, FIBO) |\n\n**Exemplu:** schema are tabelul `employees(manager_id)`; ontologia declară că `Manager` e subclasă a `Angajat` și că `conduce` e inversa lui `raporteazăLa`, deci sistemul poate deduce relații nedeclarate explicit.\n\n**În GenAI:** ontologia ghidează extracția cu LLM (ce tipuri de entități și relații sunt permise), reduce zgomotul din graf și face interogările generate (text-to-SPARQL/Cypher) mai fiabile.",
+    "interviewerNote": "Urmărește distincția lume închisă vs deschisă și rolul inferenței.",
+    "followUps": []
+  },
+  {
+    "id": "ai-1",
+    "text": "Ce instrumente GenAI și Agentic AI ai utilizat? Ai lucrat cu coding agents precum IBM Bob?",
+    "category": "agents",
+    "difficulty": "easy",
+    "tags": [
+      "genai",
+      "agentic-ai"
+    ],
+    "answerMd": "**GenAI** — tehnologii AI capabile să genereze conținut nou (text, cod, imagini). Exemple: ChatGPT, GitHub Copilot, IBM Bob, Claude, Google Gemini, Cursor.\n\nUn **AI Coding Assistant** asistă la generarea de cod, explicarea codului, identificarea/corectarea bug-urilor, generarea testelor, refactoring, documentare.\n\n**Agentic AI** — sisteme care execută autonom/semi-autonom o succesiune de acțiuni pentru un obiectiv: primește obiectiv → analizează → împarte în pași → folosește instrumente externe → execută → verifică rezultatul.\n\n**IBM Bob** — AI coding agent pentru întregul proces de dezvoltare (nu doar fragmente de cod): înțelege codebase-ul, implementează, debug, testează.",
+    "interviewerNote": "Important: cum verifică un candidat codul generat de AI, de ce nu trebuie acceptat automat, ce riscuri există (securitate, date confidențiale). Întrebare bonus: dacă o implementare Java generată de AI compilează dar nu funcționează corect în anumite scenarii, cum identifici și corectezi problema? (Răspuns bun: code review, teste unitare, debugging, verificarea cerințelor funcționale.)"
+  },
+  {
+    "id": "agents-1",
+    "text": "Ce este un agent LLM? Explică bucla agentică și pattern-ul ReAct.",
+    "category": "agents",
+    "difficulty": "easy",
+    "tags": [
+      "agent",
+      "react",
+      "tool-calling"
+    ],
+    "answerMd": "Un **agent** este un LLM care, într-o **buclă**, decide singur ce acțiuni să facă (ce tool-uri să apeleze, cu ce argumente) până își atinge obiectivul, folosind rezultatele acțiunilor ca feedback.\n\n**Bucla agentică:**\n1. modelul primește obiectivul, contextul și definițiile tool-urilor;\n2. decide: răspunde final **sau** cere un tool call (nume + argumente JSON);\n3. aplicația **execută** tool-ul și pune rezultatul înapoi în context;\n4. se repetă până la răspuns final sau până la o limită (pași, timp, buget).\n\n**ReAct (Reason + Act):** modelul alternează **Thought** (raționament despre ce urmează) → **Action** (apel de tool) → **Observation** (rezultatul) → Thought... Raționamentul ajută la planificare, observațiile ancorează raționamentul în date reale. Azi se implementează prin **tool calling nativ** al API-urilor, nu prin parsarea textului „Action: ...”.\n\n**Workflow vs agent:** un workflow are pașii definiți în cod (predictibil, ieftin); un agent își alege singur pașii (flexibil, mai scump, mai greu de controlat). Regula practică: folosești cel mai simplu sistem care rezolvă problema și treci la agent doar când pașii nu pot fi cunoscuți dinainte.",
+    "interviewerNote": "Verifică înțelegerea buclei și a responsabilității aplicației (execuția tool-urilor), plus distincția workflow vs agent.",
+    "followUps": [
+      "Cine execută efectiv tool-ul: modelul sau aplicația?"
+    ]
+  },
+  {
+    "id": "agents-2",
+    "text": "Cum proiectezi tool-uri bune pentru un agent?",
+    "category": "agents",
+    "difficulty": "medium",
+    "tags": [
+      "tool-design",
+      "function-calling",
+      "schemas"
+    ],
+    "answerMd": "Tool-urile sunt **interfața agentului cu lumea**; descrierea lor contează la fel de mult ca promptul, pentru că modelul decide pe baza ei.\n\n**Principii:**\n- **Nume și descriere clare** — ce face, când să-l folosească, când *nu*, ce returnează; ca pentru un coleg nou.\n- **Scheme stricte** — JSON Schema cu tipuri, enum-uri, câmpuri obligatorii, exemple de valori; validezi argumentele înainte de execuție.\n- **Granularitate potrivită** — tool-uri orientate pe sarcină (`search_customer_orders`) în loc de foarte generice (`run_sql`) sau foarte mărunte (zece apeluri pentru o operație). Mai puține tool-uri, bine alese.\n- **Output util și compact** — returnezi doar câmpurile necesare, paginare, trunchiere; outputurile uriașe consumă contextul.\n- **Erori informative** — „customer_id trebuie să fie numeric; ai trimis 'abc'” permite auto-corectarea.\n- **Idempotență și siguranță** — operațiile cu efecte (plăți, ștergeri, emailuri) cer confirmare umană sau au dry-run; permisiuni minime (least privilege).\n- **Timeouts, retry, rate limits** gestionate în cod, nu de model.\n\n**Testare:** scenarii de evaluare care verifică dacă agentul alege tool-ul corect cu argumentele corecte; citești traces ca să vezi unde se încurcă modelul și ajustezi descrierile.\n\n**Standardizare:** MCP permite expunerea tool-urilor o singură dată pentru mai mulți clienți/agenți.",
+    "interviewerNote": "Urmărește atenția la descrieri, granularitate, erori și siguranța acțiunilor cu efecte.",
+    "followUps": []
+  },
+  {
+    "id": "agents-3",
+    "text": "Ce sunt pattern-urile plan-and-execute și reflection (Reflexion)? Când le folosești?",
+    "category": "agents",
+    "difficulty": "medium",
+    "tags": [
+      "plan-and-execute",
+      "reflection",
+      "patterns"
+    ],
+    "answerMd": "Sunt pattern-uri care adaugă structură peste bucla ReAct simplă.\n\n**Plan-and-execute:**\n- un **planner** (de regulă un model puternic) produce un plan în pași; un **executor** (poate fi un model mai ieftin) rulează fiecare pas cu tool-uri; opțional un **re-planner** ajustează planul după rezultate;\n- ✅ coerență pe sarcini lungi, cost mai mic (modelul scump rulează rar), plan vizibil și auditabil;\n- ⚠️ planul inițial poate fi greșit; fără re-planificare, agentul e rigid.\n\n**Reflection / Reflexion:**\n- după o încercare, modelul (sau un evaluator separat) **critică rezultatul** și scrie lecții; încercarea următoare le primește în context;\n- variante: generator + critic, evaluator-optimizer;\n- ✅ funcționează bine când există **feedback obiectiv** (teste unitare, compilator, validare de schemă) — de ex. agent de cod care rulează testele și repară;\n- ⚠️ auto-critica fără semnal extern poate doar reformula aceleași erori și crește costul.\n\n**Alegere:**\n- sarcini lungi cu pași previzibili → plan-and-execute;\n- sarcini cu criteriu de succes verificabil → buclă de reflection cu limită de iterații;\n- sarcini scurte → ReAct simplu.",
+    "interviewerNote": "Caută înțelegerea compromisurilor și importanța feedback-ului obiectiv pentru reflection.",
+    "followUps": []
+  },
+  {
+    "id": "agents-4",
+    "text": "Când are sens o arhitectură multi-agent și ce compromisuri implică față de un singur agent?",
+    "category": "agents",
+    "difficulty": "hard",
+    "tags": [
+      "multi-agent",
+      "orchestrator-worker",
+      "trade-offs"
+    ],
+    "answerMd": "Multi-agent are sens când sarcina se **descompune natural în subsarcini independente** sau când un singur context nu poate cuprinde tot ce trebuie; altfel, un singur agent bine proiectat e de obicei mai bun.\n\n**Pattern-uri:**\n- **Orchestrator–workers** — un agent principal descompune sarcina și delegă sub-agenților, care lucrează în paralel cu context propriu și întorc rezumate (ex.: research pe mai multe direcții).\n- **Supervisor / router** — un agent alege specialistul potrivit (billing, tehnic, vânzări).\n- **Pipeline secvențial** — fiecare agent face o etapă.\n- **Debate / critic** — agenți care se verifică reciproc.\n\n**Avantaje:**\n- **paralelism** (latență mai mică pentru explorare largă);\n- **izolarea contextului** — fiecare sub-agent are context curat, focalizat;\n- specializare (prompturi, tool-uri și modele diferite per rol).\n\n**Costuri și riscuri:**\n- **tokeni multiplicați** (fiecare agent își reconstruiește contextul) — de câteva ori mai scump;\n- **pierderea informației la predare** — sub-agentul nu știe ce știe orchestratorul; instrucțiunile de delegare trebuie să fie foarte explicite;\n- **decizii conflictuale** când agenții scriu în paralel în aceeași resursă (ex.: modificări pe același cod);\n- debugging și evaluare mult mai grele, erori care se compun.\n\n**Regula practică:** paralelizează **citirea/explorarea**, păstrează **scrierea/deciziile** centralizate; măsori dacă câștigul de calitate justifică costul.",
+    "interviewerNote": "Testează judecata arhitecturală: când NU folosești multi-agent și ce costuri are.",
+    "followUps": [
+      "Cum ai transmite contextul de la orchestrator la un sub-agent?"
+    ]
+  },
+  {
+    "id": "agents-5",
+    "text": "Ce tipuri de memorie poate avea un agent LLM și cum le implementezi?",
+    "category": "agents",
+    "difficulty": "easy",
+    "tags": [
+      "memory",
+      "short-term",
+      "long-term"
+    ],
+    "answerMd": "LLM-ul e **stateless**; orice „memorie” e informație pe care aplicația o salvează și o pune înapoi în context.\n\n**Memorie pe termen scurt (în sesiune):**\n- istoricul conversației / al pașilor agentului;\n- strategii când crește: **fereastră glisantă** (ultimele N mesaje), **rezumarea** mesajelor vechi, tăierea outputurilor mari de tool-uri, **compactare** automată aproape de limită;\n- starea de lucru: plan, listă de sarcini, scratchpad.\n\n**Memorie pe termen lung (între sesiuni):**\n- **semantică** — fapte despre utilizator/domeniu („preferă răspunsuri scurte”), stocate ca înregistrări sau în vector store și recuperate după relevanță;\n- **episodică** — interacțiuni sau experiențe trecute, rezumate („data trecută soluția X a eșuat”);\n- **procedurală** — instrucțiuni și reguli învățate, de ex. fișiere de instrucțiuni actualizate de agent.\n\n**Implementare:**\n- extragi ce merită reținut (de regulă cu un apel LLM) — nu salvezi tot;\n- stocare: DB relațional, key-value, vector store, fișiere;\n- recuperare la începutul sesiunii sau prin tool (`search_memory`);\n- în LangGraph: checkpointer pentru starea thread-ului + store pentru memoria cross-thread.\n\n**Riscuri:** informații învechite sau contradictorii (ai nevoie de actualizare/ștergere), **memory poisoning** (prompt injection salvat ca „fapt”), confidențialitate (PII, drept de ștergere), izolarea pe utilizator.",
+    "interviewerNote": "Urmărește distincția clară scurt/lung și conștiința riscurilor (poisoning, PII, informații învechite).",
+    "followUps": []
+  },
+  {
+    "id": "agents-6",
+    "text": "Care sunt modurile tipice de eșec ale agenților în producție și cum le previi?",
+    "category": "agents",
+    "difficulty": "hard",
+    "tags": [
+      "failure-modes",
+      "reliability",
+      "guardrails"
+    ],
+    "answerMd": "Agenții eșuează diferit de un apel LLM simplu, pentru că **erorile se acumulează pe mai mulți pași**; chiar și 95% acuratețe per pas dă rată mică de succes pe 20 de pași.\n\n**Moduri de eșec → mitigări:**\n- **Bucle infinite / repetiții** (același tool cu aceleași argumente) → limită de pași, detecția repetițiilor, buget de tokeni și timp.\n- **Alegerea greșită a tool-ului sau argumente invalide** → descrieri mai bune, scheme stricte, validare și mesaje de eroare utile.\n- **Halucinarea rezultatelor** (pretinde că a făcut ceva ce nu a făcut) → verificarea stării reale după acțiuni, raportare bazată pe output-ul tool-urilor.\n- **Pierderea obiectivului** în contexte lungi → plan explicit ținut în stare, compactarea contextului, re-ancorare pe obiectiv.\n- **Context poisoning** — o eroare timpurie e tratată ca fapt → validare intermediară, posibilitatea de a reveni la un checkpoint.\n- **Abandon prematur sau declarare falsă de succes** → criterii de terminare verificabile (teste, validatoare).\n- **Acțiuni distructive sau nedorite** → least privilege, sandbox, confirmare umană (HITL) pentru operații ireversibile, dry-run.\n- **Prompt injection** prin conținutul procesat (pagini web, emailuri) → separarea datelor de instrucțiuni, restricții pe tool-uri.\n- **Cost și latență scăpate de sub control** → bugete per sarcină, modele mai mici pentru sub-pași, caching.\n- **Erori de infrastructură** (timeouts, rate limits) → retry cu backoff, idempotență, checkpointing pentru reluare.\n\n**Observabilitate:** tracing complet (fiecare pas, tool call, tokeni, cost), evaluarea traiectoriilor, nu doar a rezultatului final, și analiza regulată a eșecurilor reale.",
+    "interviewerNote": "Testează experiența practică: compunerea erorilor pe mai mulți pași și mitigări concrete pentru fiecare mod de eșec.",
+    "followUps": [
+      "Cum ai detecta automat că un agent a intrat într-o buclă?"
+    ]
+  },
+  {
+    "id": "agents-7",
+    "text": "Ce este LangGraph? Explică State, Nodes, Edges, checkpoints și human-in-the-loop.",
+    "category": "agents",
+    "difficulty": "medium",
+    "tags": [
+      "langgraph",
+      "state",
+      "checkpoints",
+      "hitl"
+    ],
+    "answerMd": "**LangGraph** este un framework (de la echipa LangChain) pentru a construi agenți și workflow-uri ca **grafuri de stare**, cu suport pentru cicluri, persistență și intervenție umană — lucruri dificile într-un lanț liniar.\n\n**Anatomie:**\n- **State** — un obiect tipizat (TypedDict/Pydantic) partajat de tot graful; fiecare nod returnează actualizări parțiale, iar **reducers** definesc cum se combină (ex.: `add_messages` adaugă la listă în loc să suprascrie).\n- **Nodes** — funcții (apel LLM, execuție de tool, logică) care primesc starea și întorc modificări.\n- **Edges** — tranziții fixe sau **conditional edges** (o funcție decide următorul nod, de ex. „tool call → nodul de tools, altfel END”). Ciclurile permit bucle de tip agent.\n\n**Checkpoints:**\n- un **checkpointer** (în memorie, SQLite, Postgres) salvează starea după fiecare pas, per `thread_id`;\n- permite: conversații persistente, reluarea după erori, **time travel** (revenirea la o stare anterioară și ramificare), debugging.\n\n**Human-in-the-loop:**\n- `interrupt()` într-un nod oprește execuția și salvează starea; aplicația arată omului propunerea (ex.: un email de trimis, un tool call riscant);\n- reluarea se face cu `Command(resume=...)` pe același thread, cu aprobarea sau corecția umană.\n\n**Când îl alegi:** agenți cu control fin asupra fluxului, procese lungi și durabile, aprobări umane. Pentru un agent simplu cu câteva tool-uri, un SDK de provider sau o funcție de nivel înalt (`create_agent` în LangChain 1.x, construită peste LangGraph) e de ajuns.",
+    "interviewerNote": "Caută înțelegerea modelului de stare (reducers) și a modului în care checkpoint-urile fac posibile HITL și reluarea.",
+    "followUps": [
+      "Ce problemă ar apărea fără reducer pe lista de mesaje?"
+    ]
+  },
+  {
+    "id": "agents-8",
+    "text": "Ce pattern-uri de orchestrare cunoști pentru sisteme LLM (prompt chaining, routing, map-reduce, parallelization, state machine)?",
+    "category": "agents",
+    "difficulty": "medium",
+    "tags": [
+      "orchestration",
+      "workflows",
+      "routing"
+    ],
+    "answerMd": "Sunt pattern-uri de **workflow** — pașii sunt definiți în cod, LLM-ul execută fiecare pas. Sunt mai predictibile și mai ieftine decât un agent autonom.\n\n- **Prompt chaining** — o sarcină împărțită în pași secvențiali (extrage → structurează → redactează), cu verificări programatice între ei (gates).\n- **Routing** — un clasificator (LLM mic sau model clasic) trimite cererea către fluxul/promptul/modelul potrivit; permite și **model routing** (întrebări ușoare → model ieftin).\n- **Parallelization:**\n  - *sectioning* — subsarcini independente rulate în paralel (ex.: verificarea mai multor criterii);\n  - *voting* — aceeași sarcină de mai multe ori, agregare prin vot (siguranță, clasificare).\n- **Map-reduce / scatter-gather** — aplici același prompt pe multe bucăți (documente, chunk-uri), apoi agregi rezultatele (rezumarea unui corpus mare, GraphRAG global search).\n- **Orchestrator–workers** — un LLM decide dinamic subsarcinile și le delegă.\n- **Evaluator–optimizer** — generator + evaluator în buclă până la un criteriu.\n- **State machine** — stări și tranziții explicite (ex.: suport clienți: identificare → diagnostic → rezolvare → escaladare), implementabil cu LangGraph sau cod simplu.\n\n**Alegere:** pornești cu cel mai simplu pattern care rezolvă problema; adaugi autonomie doar când pașii nu pot fi cunoscuți dinainte. Pattern-urile se combină (routing la intrare, chaining în fiecare ramură).",
+    "interviewerNote": "Urmărește dacă poate potrivi pattern-ul cu problema și preferă workflow-uri predictibile unde e posibil.",
+    "followUps": []
+  },
+  {
+    "id": "llm-frameworks-1",
+    "text": "Ce este LangChain, care sunt blocurile lui de bază și când ai evita să-l folosești?",
+    "category": "llm-frameworks",
+    "difficulty": "easy",
+    "tags": [
+      "langchain",
+      "abstractions",
+      "integrations"
+    ],
+    "answerMd": "**LangChain** este un framework (Python și JS) care oferă **abstracții și integrări** pentru aplicații LLM: aceeași interfață pentru zeci de provideri de modele, vector stores, loaders și tool-uri.\n\n**Blocuri de bază:**\n- **Chat models** — interfață unificată (`invoke`, `stream`, `batch`), `with_structured_output()`, `bind_tools()`.\n- **Messages** — `SystemMessage`, `HumanMessage`, `AIMessage`, `ToolMessage`.\n- **Prompt templates** — `ChatPromptTemplate` cu variabile.\n- **Output parsers** — transformarea textului în structuri.\n- **Document loaders, text splitters, embeddings, vector stores, retrievers** — pentru RAG.\n- **Tools** și **agents** — în LangChain 1.x agentul standard (`create_agent`) rulează peste LangGraph, cu middleware pentru extensii.\n- **Fallbacks/retries** — `with_fallbacks()` pentru a trece la alt model la eroare.\n\n**Când îl folosești:** prototipare rapidă, nevoie de multe integrări, schimbarea ușoară a providerului.\n\n**Când îl eviți sau îl folosești parțial:**\n- aplicații simple unde SDK-ul providerului e suficient și mai transparent;\n- când abstracțiile ascund promptul exact sau parametrii trimiși, iar debugging-ul devine greu;\n- când ai nevoie de funcționalități noi ale providerului înainte să fie expuse de framework.\n\nMulți folosesc doar piesele utile (integrări, text splitters) și scriu restul direct.",
+    "interviewerNote": "Urmărește o perspectivă echilibrată: cunoaștere practică plus conștiința costului abstracțiilor.",
+    "followUps": []
+  },
+  {
+    "id": "llm-frameworks-2",
+    "text": "Ce este LCEL și ce sunt Runnables în LangChain?",
+    "category": "llm-frameworks",
+    "difficulty": "medium",
+    "tags": [
+      "lcel",
+      "runnables",
+      "langchain"
+    ],
+    "answerMd": "**Runnable** este interfața comună a componentelor LangChain: orice model, prompt, parser, retriever sau funcție expune aceleași metode — `invoke`, `batch`, `stream` și variantele async (`ainvoke`, `astream`).\n\n**LCEL (LangChain Expression Language)** este modul declarativ de a compune Runnables cu operatorul `|`:\n\n```python\nfrom langchain_core.prompts import ChatPromptTemplate\nfrom langchain_core.output_parsers import StrOutputParser\nfrom langchain_core.runnables import RunnablePassthrough\n\nprompt = ChatPromptTemplate.from_template(\n    \"Răspunde doar din context.\\nContext: {context}\\nÎntrebare: {question}\")\n\nchain = (\n    {\"context\": retriever | format_docs, \"question\": RunnablePassthrough()}\n    | prompt\n    | llm\n    | StrOutputParser()\n)\nanswer = chain.invoke(\"Care e politica de concediu?\")\n```\n\n**Ce primești gratis:**\n- streaming end-to-end, batch și async fără cod suplimentar;\n- **RunnableParallel** (dicționarul de mai sus) rulează ramurile în paralel;\n- `RunnableLambda` pentru funcții proprii, `RunnableBranch`/routing;\n- `.with_retry()`, `.with_fallbacks()`, configurare la runtime;\n- tracing automat în LangSmith.\n\n**Limitare:** LCEL e potrivit pentru lanțuri aciclice; pentru bucle, stare și agenți complecși se folosește LangGraph.",
+    "interviewerNote": "Verifică înțelegerea interfeței comune și a beneficiilor concrete (streaming, paralelism, fallbacks).",
+    "followUps": []
+  },
+  {
+    "id": "llm-frameworks-3",
+    "text": "Ce este LlamaIndex și care sunt conceptele lui principale (Documents, Nodes, indexuri, retrievers, postprocessors, response synthesizers, Settings)?",
+    "category": "llm-frameworks",
+    "difficulty": "medium",
+    "tags": [
+      "llamaindex",
+      "rag",
+      "indexing"
+    ],
+    "answerMd": "**LlamaIndex** este un framework orientat pe **date și RAG**: ingestie, indexare și interogare a datelor private cu LLM-uri (plus agenți și workflows).\n\n**Concepte:**\n- **Document** — sursa (fișier, pagină) cu text și metadate.\n- **Node** — bucata rezultată din parsare/chunking, cu relații (părinte, următorul, precedentul) — baza pentru parent-child și sentence window.\n- **Ingestion pipeline** — transformări (splitters, extractori de metadate, embeddings) cu **cache** și deduplicare.\n- **Indexuri** — `VectorStoreIndex` (cel mai folosit), `SummaryIndex` (parcurge tot), `KeywordTableIndex`, `PropertyGraphIndex` (pentru GraphRAG).\n- **Retrievers** — aduc nodurile relevante (vector, BM25, hybrid, auto-merging, router).\n- **Node postprocessors** — după retrieval: reranking, filtru de similaritate, filtre pe metadate sau timp.\n- **Response synthesizers** — cum se construiește răspunsul din noduri: `compact`, `refine` (iterativ, nod cu nod), `tree_summarize` (ierarhic).\n- **Query engine / chat engine** — combină retriever + postprocessors + synthesizer.\n- **Settings** — obiect global pentru LLM, embedding model, chunk size; a înlocuit vechiul `ServiceContext` (depreciat de la v0.10).\n\n**LlamaIndex vs LangChain:** LlamaIndex are mai multe abstracții de nivel înalt pentru RAG (indexare, tipuri de sinteză, tehnici avansate de retrieval out-of-the-box); LangChain este mai general, cu mai multe integrări și ecosistemul LangGraph pentru agenți.",
+    "interviewerNote": "Ajunge înțelegerea fluxului ingestie → index → retriever → postprocessor → sinteză; detaliile de API contează mai puțin.",
+    "followUps": [
+      "Când ai folosi `tree_summarize` în loc de `compact`?"
+    ]
+  },
+  {
+    "id": "llm-frameworks-4",
+    "text": "Ce este DSPy și ce problemă rezolvă față de prompt engineering-ul manual?",
+    "category": "llm-frameworks",
+    "difficulty": "hard",
+    "tags": [
+      "dspy",
+      "prompt-optimization",
+      "signatures"
+    ],
+    "answerMd": "**DSPy** (Stanford) este un framework pentru **programarea, nu prompting-ul** LLM-urilor: descrii *ce* trebuie să facă fiecare pas, iar un **optimizer** generează și ajustează automat prompturile (instrucțiuni și exemple) pe baza unei metrici.\n\n**Concepte:**\n- **Signature** — specificația declarativă input → output: `\"context, question -> answer\"` sau o clasă cu câmpuri descrise.\n- **Modules** — strategii de apel: `Predict`, `ChainOfThought`, `ReAct`, compozabile într-un program Python.\n- **Metric** — funcție care punctează un output (exact match, F1, LLM-as-judge).\n- **Optimizers** (fostele teleprompters) — rulează programul pe un set de antrenare și optimizează prompturile: `BootstrapFewShot` (generează demonstrații din rulări reușite), `MIPROv2` (optimizează instrucțiuni + exemple), `GEPA` (optimizare reflectivă a prompturilor); unele pot face și fine-tuning de ponderi.\n\n```python\nimport dspy\n\nclass RAG(dspy.Module):\n    def __init__(self):\n        self.answer = dspy.ChainOfThought(\"context, question -> answer\")\n    def forward(self, question):\n        context = search(question)\n        return self.answer(context=context, question=question)\n\noptimized = dspy.MIPROv2(metric=my_metric).compile(RAG(), trainset=train)\n```\n\n**Problema rezolvată:** prompturile manuale sunt fragile, greu de transferat între modele și se optimizează „după ureche”. DSPy face optimizarea **sistematică, măsurabilă și reproductibilă**; la schimbarea modelului re-compilezi.\n\n**Limitări:** ai nevoie de date etichetate și o metrică bună; costul compilării (multe apeluri LLM); mai puțin control direct asupra textului exact al promptului.",
+    "interviewerNote": "Testează dacă înțelege ideea de optimizare pe baza unei metrici, nu doar sintaxa.",
+    "followUps": []
+  },
+  {
+    "id": "llm-frameworks-5",
+    "text": "Ce este Hugging Face și ce componente ale ecosistemului folosești ca AI engineer?",
+    "category": "llm-frameworks",
+    "difficulty": "easy",
+    "tags": [
+      "hugging-face",
+      "transformers",
+      "open-models"
+    ],
+    "answerMd": "**Hugging Face** este platforma centrală pentru **modele și dataset-uri open**, plus un set de biblioteci open-source.\n\n**Componente utile:**\n- **Hub** — sute de mii de modele, dataset-uri și Spaces (demo-uri), cu model cards, licențe și versionare git.\n- **transformers** — încărcarea și rularea modelelor (`AutoModel`, `AutoTokenizer`, `pipeline(\"...\")`) pentru text, vision, audio.\n- **datasets** — încărcare și procesare eficientă a dataset-urilor (Arrow, streaming).\n- **tokenizers** — tokenizatoare rapide (Rust).\n- **sentence-transformers** — modele de embedding și cross-encoder rerankers.\n- **PEFT** — LoRA/QLoRA și alte metode de fine-tuning eficient.\n- **TRL** — SFT, DPO, GRPO și alte metode de post-training.\n- **accelerate** — antrenare distribuită și mixed precision.\n- **Text Embeddings Inference (TEI)** — serving pentru embeddings; Inference Endpoints / Inference Providers pentru găzduire.\n\n```python\nfrom transformers import pipeline\nclf = pipeline(\"sentiment-analysis\")\nprint(clf(\"Interviul a mers foarte bine!\"))\n```\n\n**Atenție în producție:** verifici licența modelului (unele interzic uz comercial), fixezi revizia (hash-ul commit-ului) și nu încarci cod arbitrar (`trust_remote_code`) fără revizuire; preferi formatul `safetensors`.",
+    "interviewerNote": "Urmărește familiaritate practică și atenție la licențe și securitatea modelelor descărcate.",
+    "followUps": []
+  },
+  {
+    "id": "llm-frameworks-6",
+    "text": "Cum alegi între LangGraph, Mastra, LlamaIndex, SDK-urile providerilor sau cod propriu pentru o aplicație agentică?",
+    "category": "llm-frameworks",
+    "difficulty": "medium",
+    "tags": [
+      "framework-choice",
+      "mastra",
+      "langgraph"
+    ],
+    "answerMd": "Alegi după **limbaj, complexitatea fluxului, nevoia de control și ecosistemul echipei**; adesea cel mai simplu răspuns e SDK-ul providerului plus puțin cod propriu.\n\n**Opțiuni:**\n- **SDK-ul providerului / Agent SDK-uri** — cel mai direct acces la funcționalități noi (tool use, caching, thinking), transparență totală; tu scrii orchestrarea.\n- **LangGraph** (Python/JS) — grafuri de stare, checkpoints, HITL, execuție durabilă; potrivit pentru agenți complecși, de lungă durată, cu control fin.\n- **Mastra** (TypeScript) — framework „batteries-included” pentru agenți în ecosistemul TS/Node: agenți, **workflows** cu pași tipizați (Zod), memorie, RAG, evals, integrare ușoară în aplicații web. Alegere naturală pentru o echipă full-stack TypeScript.\n- **LlamaIndex** — când nucleul aplicației e RAG pe date proprii.\n- **DSPy** — când vrei optimizarea automată a prompturilor pe o metrică.\n- **Cod propriu** — bucla agentică are câteva zeci de linii; pentru un flux simplu e adesea cea mai mentenabilă soluție.\n\n**Criterii de decizie:**\n- limbajul și stack-ul echipei (Python vs TypeScript);\n- ai nevoie de persistență, reluare, aprobări umane?\n- cât de des se schimbă API-ul frameworkului (risc de breaking changes);\n- observabilitate (tracing integrat — LangSmith, OpenTelemetry);\n- lock-in și cât de ușor ieși din framework.\n\n**Principiu:** înțelegi ce face frameworkul dedesubt (promptul final, apelurile de tool); un framework nu trebuie să fie cutie neagră.",
+    "interviewerNote": "Urmărește criterii pragmatice și capacitatea de a argumenta împotriva unui framework când nu e nevoie.",
+    "followUps": []
+  },
+  {
+    "id": "llm-eval-1",
+    "text": "Ce sunt BLEU, ROUGE, BERTScore și perplexity și de ce nu ajung pentru evaluarea aplicațiilor LLM?",
+    "category": "llm-eval",
+    "difficulty": "easy",
+    "tags": [
+      "bleu",
+      "rouge",
+      "bertscore",
+      "perplexity"
+    ],
+    "answerMd": "Sunt metrici automate clasice, utile în contexte înguste, dar slabe pentru răspunsuri libere de LLM.\n\n- **BLEU** — suprapunere de **n-grame** între output și o referință, orientat pe precizie; creat pentru traducere automată.\n- **ROUGE** — suprapunere de n-grame / cea mai lungă subsecvență comună, orientat pe recall; folosit la sumarizare.\n- **BERTScore** — similaritate între embedding-urile contextuale ale tokenilor din output și referință; prinde parafraze mai bine.\n- **Perplexity** — cât de „surprins” e modelul de un text (exp al cross-entropy medii); măsoară modelarea limbajului, nu utilitatea răspunsului.\n\n**De ce nu ajung:**\n- un răspuns corect formulat altfel primește scor mic (BLEU/ROUGE penalizează parafraza);\n- un răspuns fluent dar **fals** poate avea scor mare;\n- nu măsoară faithfulness față de surse, siguranța, respectarea formatului sau utilitatea;\n- cer referințe, care adesea nu există pentru sarcini deschise.\n\n**Ce folosești în schimb:** criterii specifice sarcinii — exact match / validare de schemă pentru output structurat, teste unitare pentru cod, **LLM-as-judge** cu rubrici, metrici RAG (faithfulness, context recall), evaluare umană pe eșantion și metrici de business (rezolvare, escaladări).",
+    "interviewerNote": "Verifică dacă știe ce măsoară fiecare metrică și de ce sunt nepotrivite pentru răspunsuri generative libere.",
+    "followUps": []
+  },
+  {
+    "id": "llm-eval-2",
+    "text": "Ce este LLM-as-a-judge, ce bias-uri are și cum îl faci de încredere?",
+    "category": "llm-eval",
+    "difficulty": "medium",
+    "tags": [
+      "llm-as-judge",
+      "bias",
+      "calibration"
+    ],
+    "answerMd": "**LLM-as-a-judge** = folosești un LLM pentru a evalua outputul altui LLM după o **rubrică** (corectitudine, faithfulness, ton, completitudine), fie ca scor absolut, fie prin comparație pereche (A vs B).\n\n**De ce:** scalează evaluarea pentru răspunsuri libere unde metricile pe n-grame eșuează și unde evaluarea umană e prea scumpă.\n\n**Bias-uri cunoscute:**\n- **position bias** — preferă primul (sau al doilea) răspuns în comparații;\n- **verbosity bias** — preferă răspunsurile lungi;\n- **self-preference** — preferă outputuri din aceeași familie de modele;\n- slab la verificarea faptelor pe care nu le cunoaște, calcule, cod;\n- inconsistență între rulări.\n\n**Cum îl faci de încredere:**\n- **rubrici specifice și binare** când se poate („Conține răspunsul o afirmație care nu apare în context? da/nu”) în loc de „notează 1–10”;\n- îi dai referința sau contextul sursă;\n- îi ceri **raționamentul înainte de verdict**;\n- comparații pereche cu **ordinea inversată** și agregare;\n- un model judge puternic, diferit de cel evaluat, cu temperature 0;\n- **calibrare față de oameni**: etichetezi manual 100–200 de exemple și măsori acordul (accuracy, Cohen's kappa); iterezi promptul judge-ului până acordul e acceptabil;\n- versionezi promptul și modelul judge-ului — schimbarea lor schimbă scorurile.",
+    "interviewerNote": "Urmărește cunoașterea bias-urilor și, mai ales, calibrarea față de etichete umane.",
+    "followUps": [
+      "Cum ai demonstra că judge-ul tău e de încredere înainte să-l folosești în CI?"
+    ]
+  },
+  {
+    "id": "llm-eval-3",
+    "text": "Ce este RAGAS și ce măsoară metricile lui principale?",
+    "category": "llm-eval",
+    "difficulty": "medium",
+    "tags": [
+      "ragas",
+      "faithfulness",
+      "context-precision"
+    ],
+    "answerMd": "**RAGAS** este o bibliotecă open-source pentru evaluarea sistemelor RAG, cu metrici care separă **retrieval-ul** de **generare**, majoritatea calculate cu un LLM ca judge.\n\n**Metrici principale:**\n- **Faithfulness** — afirmațiile din răspuns sunt susținute de contextul recuperat? Se extrag afirmațiile și se verifică fiecare față de context. Măsoară halucinația relativ la surse.\n- **Answer / response relevancy** — răspunsul adresează întrebarea? (de ex. generează întrebări din răspuns și le compară cu întrebarea originală).\n- **Context precision** — chunk-urile relevante sunt clasate **sus** în contextul recuperat? (calitatea ranking-ului).\n- **Context recall** — contextul conține toată informația necesară pentru răspunsul de referință? (cere ground truth).\n- Altele: factual correctness față de referință, noise sensitivity, metrici pentru agenți și tool calls.\n\n**Cum interpretezi:**\n| Simptom | Problema probabilă |\n|---|---|\n| context recall mic | retrieval / chunking / indexare |\n| context precision mic | ranking / reranking |\n| faithfulness mic cu context bun | prompt / model |\n| relevancy mic | înțelegerea întrebării / prompt |\n\n**Limitări:** metricile depind de LLM-ul judge (cost, variabilitate, bias) — le calibrezi pe un eșantion etichetat manual; cifrele absolute contează mai puțin decât **comparația între versiuni** pe același set.",
+    "interviewerNote": "Caută capacitatea de a folosi metricile pentru diagnostic (retrieval vs generare), nu doar enumerarea lor.",
+    "followUps": []
+  },
+  {
+    "id": "llm-eval-4",
+    "text": "Ce sunt Recall@k, Precision@k, MRR și nDCG și când folosești fiecare pentru evaluarea retrieval-ului?",
+    "category": "llm-eval",
+    "difficulty": "easy",
+    "tags": [
+      "recall-at-k",
+      "mrr",
+      "ndcg"
+    ],
+    "answerMd": "Sunt metrici de **ranking** calculate pe un set de întrebări cu documentele relevante cunoscute; evaluează retrieval-ul independent de LLM.\n\n- **Recall@k** — ce fracțiune din documentele relevante apare în top-k. Metrica cea mai importantă pentru RAG: dacă informația nu e în context, LLM-ul nu o poate folosi. Ex.: 3 relevante, 2 în top-5 → 0.67.\n- **Precision@k** — ce fracțiune din top-k e relevantă; contează pentru cât zgomot intră în prompt.\n- **Hit rate@k** — măcar un document relevant în top-k (da/nu), mediat pe întrebări.\n- **MRR (Mean Reciprocal Rank)** — media lui `1/rangul primului rezultat relevant`. Bun când contează un singur răspuns corect, cât mai sus (Q&A factual).\n- **nDCG@k** — ia în calcul **toate** documentele relevante, cu **grade de relevanță** și penalizare logaritmică pentru poziție: `DCG = Σ rel_i / log2(i+1)`, normalizat la ranking-ul ideal. Bun când ai relevanță graduală și ordinea contează (după reranking).\n\n**Utilizare practică:**\n- Recall@50/100 pentru etapa de retrieval (candidații pentru reranker);\n- nDCG@10 sau MRR după reranking;\n- compari configurații (chunking, model de embedding, hybrid, reranker) pe același set și urmărești metricile pe segmente de întrebări, nu doar media.",
+    "interviewerNote": "Verifică dacă știe ce metrică se potrivește cărei etape și de ce recall-ul e critic în RAG.",
+    "followUps": []
+  },
+  {
+    "id": "llm-eval-5",
+    "text": "Cum construiești un golden dataset pentru evaluarea end-to-end a unui sistem RAG (retrieval și răspuns), inclusiv pentru întrebări multi-hop?",
+    "category": "llm-eval",
+    "difficulty": "hard",
+    "tags": [
+      "golden-dataset",
+      "test-set",
+      "multi-hop"
+    ],
+    "answerMd": "Un golden dataset bun este **reprezentativ pentru traficul real**, etichetat la nivel de retrieval și de răspuns, și **viu** (se actualizează).\n\n**Surse de întrebări:**\n- **log-uri de producție** (anonimizate) — cea mai bună sursă de reprezentativitate;\n- întrebări scrise de experți de domeniu, inclusiv cazuri dificile;\n- întrebări **sintetice** generate de LLM din documente (scalează), filtrate și verificate manual;\n- **eșecuri reale** raportate de utilizatori — fiecare bug devine test.\n\n**Ce conține fiecare exemplu:**\n- întrebarea (și istoricul conversației, dacă e cazul);\n- **ID-urile chunk-urilor/documentelor relevante** (pentru Recall@k, nDCG);\n- **răspunsul de referință** sau afirmațiile cheie care trebuie să apară;\n- metadate: tip (factual, comparație, multi-hop, agregare), dificultate, utilizator/rol;\n- întrebări **fără răspuns în corpus** — pentru a testa abstention.\n\n**Multi-hop:** etichetezi **lanțul de dovezi** — pentru fiecare pas de raționament, pasajul care îl susține. Verifici că toate pasajele necesare sunt recuperate (recall pe lanț complet, nu doar pe unul) și că fiecare afirmație intermediară din răspuns e susținută (faithfulness per afirmație).\n\n**Scorare:**\n- retrieval: Recall@k, MRR/nDCG;\n- generare: correctness față de referință, faithfulness, citări valide, abstention corectă;\n- raportare pe segmente.\n\n**Întreținere:** versionat în git, acord între adnotatori măsurat, refresh periodic (documentele se schimbă → referințele expiră), separare dev/test ca să nu supra-optimizezi pe test. Pornești cu 50–200 de exemple bune, nu cu mii de exemple slabe.",
+    "interviewerNote": "Testează rigoarea: etichete la nivel de retrieval, cazuri fără răspuns, segmentare și întreținerea setului.",
+    "followUps": [
+      "Cum eviți ca setul să devină irelevant după ce documentele se schimbă?"
+    ]
+  },
+  {
+    "id": "llm-eval-6",
+    "text": "Ce verificări adaugi în CI/CD pentru un serviciu LLM/RAG ca să prinzi regresiile de prompt sau de retrieval?",
+    "category": "llm-eval",
+    "difficulty": "hard",
+    "tags": [
+      "ci-cd",
+      "regression-testing",
+      "prompt-versioning"
+    ],
+    "answerMd": "Tratezi promptul, configurația de retrieval și modelul ca **cod versionat**, iar orice schimbare trece prin evaluări automate cu praguri, pe lângă testele clasice.\n\n**Pe fiecare PR (rapid, ieftin):**\n- teste unitare și de contract: schema outputului, parsarea, validatoarele, construcția promptului (snapshot);\n- **smoke eval** pe un subset mic (20–50 cazuri critice), cu aserțiuni deterministe: JSON valid, câmpuri obligatorii, citări existente, refuz la cereri interzise, „nu știu” la întrebări fără răspuns;\n- teste de securitate: un set de prompt injection cunoscute.\n\n**Înainte de merge/deploy (mai complet):**\n- **eval pe golden set**: Recall@k / nDCG pentru retrieval, faithfulness / correctness cu LLM-as-judge calibrat;\n- comparație cu **baseline-ul** de pe main: blochezi dacă o metrică scade peste un prag (ex. −2 puncte), nu doar dacă e sub o valoare absolută;\n- metrici de **latență și cost** (tokeni per request, p95);\n- rulări repetate sau intervale de încredere, pentru că outputurile sunt nedeterministe.\n\n**Declanșatori:** schimbări de prompt, model (inclusiv upgrade de versiune), model de embedding, chunking, parametri de retrieval, date de index.\n\n**După deploy:**\n- **canary / shadow traffic**, A/B, monitorizarea metricilor online (feedback, escaladări, rata de abstention);\n- eșantionare din producție pentru evaluare automată continuă; eșecurile noi intră în golden set.\n\n**Unelte:** promptfoo, DeepEval, RAGAS, LangSmith, Braintrust etc. — alegerea uneltei contează mai puțin decât setul de date și pragurile.",
+    "interviewerNote": "Caută gate-uri concrete cu praguri relative la baseline și gestionarea nedeterminismului.",
+    "followUps": []
+  },
+  {
+    "id": "llm-eval-7",
+    "text": "Cum demonstrezi în producție că o schimbare (de exemplu, noul prompt sau RAG-ul) a redus efectiv halucinațiile și a crescut factualitatea în timp?",
+    "category": "llm-eval",
+    "difficulty": "hard",
+    "tags": [
+      "production-evaluation",
+      "online-metrics",
+      "ab-testing"
+    ],
+    "answerMd": "Combini **evaluarea offline** controlată cu **măsurători online** pe trafic real, cu un design experimental care permite atribuirea efectului schimbării.\n\n**Definești metrica:** „rata de halucinații” = procentul de răspunsuri care conțin cel puțin o afirmație nesusținută de surse (sau falsă față de adevăr). O operaționalizezi cu un judge calibrat pe etichete umane.\n\n**Offline, înainte de lansare:**\n- aceeași mulțime de întrebări, versiunea veche vs nouă; faithfulness per afirmație, correctness, abstention corectă vs abstention excesivă;\n- semnificație statistică (bootstrap, test pereche), nu doar diferența mediilor.\n\n**Online:**\n- **A/B test** sau rollout gradual cu grup de control;\n- **eșantionare zilnică** a conversațiilor, evaluate automat (judge) plus un subset uman pentru a verifica judge-ul;\n- **semnale implicite**: thumbs down, reformulări imediate, escaladări la om, tichete de suport, corecții ale utilizatorilor;\n- metrici de **trade-off**: rata de răspuns (abstention prea mare înseamnă inutilitate), latență, cost.\n\n**În timp:**\n- dashboard cu tendințe pe segmente (tip de întrebare, sursă, limbă);\n- **drift**: documente noi, tipuri noi de întrebări, schimbări de model la provider;\n- alertă când rata trece de un prag; eșecurile noi intră în golden set.\n\n**Capcane:** schimbarea simultană a mai multor variabile, judge schimbat între măsurători, efectul de noutate, eșantion părtinitor (doar conversațiile cu feedback).",
+    "interviewerNote": "Testează gândirea experimentală (control, semnificație, trade-off-uri) aplicată la LLM-uri.",
+    "followUps": []
+  },
+  {
+    "id": "llm-eval-8",
+    "text": "Cum evaluezi un agent, nu doar un singur răspuns LLM?",
+    "category": "llm-eval",
+    "difficulty": "medium",
+    "tags": [
+      "agent-evaluation",
+      "trajectory",
+      "tool-calls"
+    ],
+    "answerMd": "Evaluezi atât **rezultatul final** (a rezolvat sarcina?), cât și **traiectoria** (cum a ajuns acolo: pași, tool-uri, cost), pentru că un agent poate ajunge la rezultatul corect pe un drum riscant sau scump.\n\n**Nivel de rezultat (outcome):**\n- succesul sarcinii verificat **programatic** când se poate: starea finală a mediului (fișierul există, testele trec, înregistrarea a fost creată corect);\n- altfel, LLM-as-judge cu rubrică sau evaluare umană;\n- **pass@k** vs **pass^k**: reușește măcar o dată din k încercări vs de fiecare dată — pentru producție contează consistența.\n\n**Nivel de traiectorie:**\n- **tool-ul corect cu argumentele corecte** la pașii cheie;\n- număr de pași, tokeni, cost, latență;\n- acțiuni interzise sau nesigure (a încercat să șteargă date? a ignorat o confirmare?);\n- recuperarea din erori ale tool-urilor;\n- comparație cu o traiectorie de referință, cu toleranță (pot exista mai multe drumuri corecte).\n\n**Nivel de componentă:** routing, retrieval, planificare — fiecare evaluat separat.\n\n**Infrastructură:**\n- **medii de test reproductibile** (sandbox, date fixture, tool-uri mock sau înregistrate);\n- mai multe rulări per sarcină (nedeterminism);\n- tracing complet pentru analiza eșecurilor;\n- seturi de sarcini construite din eșecuri reale.",
+    "interviewerNote": "Caută distincția outcome vs trajectory și accentul pe consistență și medii reproductibile.",
+    "followUps": []
+  },
+  {
+    "id": "fine-tuning-1",
+    "text": "Ce înseamnă fine-tuning pentru un LLM și când are sens, comparativ cu prompting-ul?",
+    "category": "fine-tuning",
+    "difficulty": "easy",
+    "tags": [
+      "fine-tuning",
+      "when-to-use",
+      "prompting"
+    ],
+    "answerMd": "**Fine-tuning** = continui antrenarea unui model pre-antrenat pe un set de date al tău, ca să-i schimbi **comportamentul** (format, stil, sarcină specifică); ponderile modelului se modifică.\n\n**Ordinea recomandată:** prompting bun → few-shot → RAG (pentru cunoaștere) → fine-tuning doar dacă evaluarea arată că primele nu ajung.\n\n**Fine-tuning are sens pentru:**\n- **format sau stil consistent** greu de obținut prin prompt (ton de brand, structură fixă);\n- **sarcini înguste la volum mare** (clasificare, extracție) unde un **model mic fine-tuned** egalează un model mare → cost și latență mult mai mici (distilare);\n- prompturi foarte lungi de instrucțiuni și exemple care pot fi „internalizate”;\n- limbaj sau domeniu de nișă (terminologie medicală, juridică, limbă mai puțin reprezentată);\n- comportament de tool calling specific.\n\n**Nu e potrivit pentru:**\n- **adăugarea de cunoaștere factuală** care se schimbă — RAG e mai ieftin, actualizabil și citabil;\n- când nu ai date de calitate (sute–mii de exemple bune) și o metodă de evaluare.\n\n**Costuri:** pregătirea datelor (partea cea mai grea), compute, re-antrenare la fiecare model de bază nou, risc de **catastrophic forgetting** și de degradare a siguranței.",
+    "interviewerNote": "Urmărește dacă tratează fine-tuning-ul ca ultimă opțiune bine justificată, nu ca primă soluție.",
+    "followUps": []
+  },
+  {
+    "id": "fine-tuning-2",
+    "text": "Care sunt compromisurile dintre RAG și fine-tuning pentru acuratețe factuală și specializare pe domeniu?",
+    "category": "fine-tuning",
+    "difficulty": "medium",
+    "tags": [
+      "rag-vs-fine-tuning",
+      "factuality",
+      "domain-adaptation"
+    ],
+    "answerMd": "**RAG** schimbă **ce știe** modelul la momentul interogării; **fine-tuning** schimbă **cum se comportă**. Pentru fapte, RAG e de regulă alegerea; pentru stil și sarcini specifice, fine-tuning; adesea se combină.\n\n| Criteriu | RAG | Fine-tuning |\n|---|---|---|\n| Cunoaștere nouă / care se schimbă | ✅ actualizezi indexul | ❌ re-antrenare, fapte învățate imprecis |\n| Citări și trasabilitate | ✅ | ❌ |\n| Control acces per utilizator | ✅ filtre | ❌ ce e în ponderi e accesibil tuturor |\n| Halucinații factuale | reduse prin grounding | pot crește (modelul „crede” că știe) |\n| Stil, format, ton | parțial prin prompt | ✅ |\n| Terminologie / raționament de domeniu | parțial | ✅ |\n| Latență și cost per request | + retrieval, prompt mai lung | prompt scurt, model mic posibil |\n| Cost inițial | pipeline de ingestie | date etichetate, compute, MLOps |\n\n**Riscuri specifice:**\n- fine-tuning pe date confidențiale → modelul poate **regurgita** date (leakage);\n- fine-tuning pe fapte noi poate crește halucinațiile pentru că modelul învață să răspundă sigur pe sine.\n\n**Combinat:** fine-tuning pentru a folosi mai bine contextul recuperat (citare, abstention, format) + RAG pentru fapte; sau fine-tuning pe modelul de embedding / reranker pentru retrieval mai bun în domeniu.",
+    "interviewerNote": "Caută argumentele de securitate și actualitate, nu doar „RAG pentru fapte, FT pentru stil”.",
+    "followUps": []
+  },
+  {
+    "id": "fine-tuning-3",
+    "text": "Ce sunt LoRA și QLoRA și de ce au devenit standard pentru fine-tuning?",
+    "category": "fine-tuning",
+    "difficulty": "medium",
+    "tags": [
+      "lora",
+      "qlora",
+      "peft"
+    ],
+    "answerMd": "**LoRA (Low-Rank Adaptation)** îngheață ponderile modelului și antrenează doar **două matrice mici** pentru straturile alese: actualizarea `ΔW` e aproximată ca produs de rang mic `B·A`.\n\n```text\nW' = W + (α / r) · B · A      # W: d×k înghețat, B: d×r, A: r×k, r ≪ d (ex. 8–64)\n```\n\n**De ce funcționează:** actualizările necesare pentru adaptare au în practică rang efectiv mic.\n\n**Avantaje:**\n- antrenezi tipic **<1%** din parametri → memorie GPU mult mai mică (fără stările optimizatorului pentru tot modelul);\n- **adaptere mici** (MB în loc de GB) — poți ține multe adaptere pentru un singur model de bază și le poți comuta;\n- la inferență adapterul se poate **contopi** în ponderi → zero latență suplimentară; sau servești multe adaptere pe același model de bază (multi-LoRA în vLLM);\n- calitate apropiată de full fine-tuning pentru multe sarcini.\n\n**Hiperparametri:** rank `r`, `alpha` (scalare), straturile țintă (adesea toate proiecțiile de attention și MLP), learning rate (mai mare decât la full FT).\n\n**QLoRA:** modelul de bază e încărcat **cuantizat la 4 biți** (NF4, double quantization), iar adapterele LoRA se antrenează în precizie mai mare peste el; paged optimizers evită vârfurile de memorie. Permite fine-tuning pe modele mari pe un singur GPU, cu pierderi mici de calitate și antrenare puțin mai lentă.\n\n**Unelte:** Hugging Face PEFT + TRL, Unsloth, Axolotl.",
+    "interviewerNote": "Verifică înțelegerea mecanismului (rang mic, ponderi înghețate) și a beneficiilor practice la serving.",
+    "followUps": [
+      "Ce se întâmplă dacă alegi un rank prea mic sau prea mare?"
+    ]
+  },
+  {
+    "id": "fine-tuning-4",
+    "text": "Ce este cuantizarea unui LLM, ce tipuri cunoști și ce compromisuri are?",
+    "category": "fine-tuning",
+    "difficulty": "easy",
+    "tags": [
+      "quantization",
+      "int4",
+      "gguf"
+    ],
+    "answerMd": "**Cuantizarea** reduce precizia numerică a ponderilor (și uneori a activărilor și a KV cache-ului) de la 16 biți la 8, 4 sau mai puțini biți, ca modelul să ocupe mai puțină memorie și să ruleze mai rapid.\n\n**De ce:** inferența LLM este de regulă limitată de **lățimea de bandă a memoriei**; ponderi mai mici = mai puțini bytes citiți per token. Un model de 70B parametri: ~140 GB în FP16, ~35–40 GB în 4 biți.\n\n**Tipuri:**\n- **Post-training quantization (PTQ)** — fără re-antrenare:\n  - **INT8 / FP8** — pierdere de calitate foarte mică; FP8 e suportat nativ pe GPU-urile recente;\n  - **4 biți — GPTQ, AWQ** — calibrare pe date pentru a minimiza eroarea (AWQ protejează ponderile importante pe baza activărilor);\n  - **GGUF** (llama.cpp) — formate k-quant pentru CPU/Mac/edge;\n  - **bitsandbytes NF4** — folosit la QLoRA.\n- **Quantization-aware training (QAT)** — modelul învață să tolereze precizia mică; calitate mai bună la biți puțini.\n- **Cuantizarea KV cache** — reduce memoria pentru contexte lungi.\n\n**Compromisuri:**\n- calitatea scade mai mult sub 4 biți și la sarcini sensibile (matematică, cod, contexte lungi);\n- modelele mici suferă mai mult decât cele mari;\n- viteza reală depinde de kernel-uri și hardware (INT4 nu e automat mai rapid peste tot).\n\n**Practică:** **evaluezi pe sarcina ta** versiunea cuantizată vs originalul înainte de deploy.",
+    "interviewerNote": "Caută motivația (memory-bound), tipurile principale și insistența pe evaluare după cuantizare.",
+    "followUps": []
+  },
+  {
+    "id": "fine-tuning-5",
+    "text": "Care este diferența dintre LoRA și vLLM? Explică ce face vLLM pentru serving-ul eficient.",
+    "category": "fine-tuning",
+    "difficulty": "hard",
+    "tags": [
+      "vllm",
+      "serving",
+      "paged-attention",
+      "lora"
+    ],
+    "answerMd": "Sunt lucruri din etape diferite: **LoRA** este o **metodă de fine-tuning** (cum adaptezi modelul), **vLLM** este un **motor de inferență/serving** (cum rulezi modelul eficient în producție). Se combină: vLLM poate servi un model de bază cu mai multe adaptere LoRA.\n\n**Ce face vLLM:**\n- **PagedAttention** — KV cache-ul e gestionat în **blocuri** (ca paginile memoriei virtuale) în loc de un buffer contiguu rezervat pentru lungimea maximă; elimină fragmentarea și risipa, deci încap mult mai multe cereri simultan.\n- **Continuous batching** — cererile noi intră în batch la nivel de **pas de generare**, nu se așteaptă terminarea întregului batch → GPU-ul e folosit continuu, throughput mult mai mare.\n- **Prefix caching** — reutilizează KV cache-ul pentru prefixe comune (system prompt, documente).\n- **Chunked prefill** — împarte prefill-urile lungi ca să nu blocheze decodarea altor cereri.\n- **Speculative decoding**, cuantizare (FP8, AWQ, GPTQ), tensor/pipeline parallelism pentru modele mari.\n- **Multi-LoRA serving** — multe adaptere pe același model de bază, selectate per cerere.\n- **API compatibil OpenAI** — integrare ușoară.\n\n**Metrici de serving:** TTFT (time to first token, dominat de prefill), TPOT/ITL (timp per token de output, dominat de decode), throughput (tokeni/s pe GPU), latența p95 sub sarcină.\n\n**Alternative:** SGLang, TensorRT-LLM, TGI, llama.cpp / Ollama pentru local.",
+    "interviewerNote": "Testează distincția conceptuală și înțelegerea tehnicilor de serving (PagedAttention, continuous batching).",
+    "followUps": [
+      "De ce crește throughput-ul cu continuous batching, dar poate crește latența per cerere?"
+    ]
+  },
+  {
+    "id": "fine-tuning-6",
+    "text": "Cum optimizezi latența și costul unei aplicații LLM în producție fără să pierzi calitate?",
+    "category": "fine-tuning",
+    "difficulty": "hard",
+    "tags": [
+      "latency",
+      "cost",
+      "optimization",
+      "routing"
+    ],
+    "answerMd": "Pornești de la **măsurători** (cost și latență per tip de cerere, unde se duc tokenii) și aplici optimizările în ordinea raport impact/efort, verificând calitatea pe evaluări la fiecare pas.\n\n**Reducerea tokenilor:**\n- prompturi mai scurte, context selectat mai strict (reranking, mai puține chunk-uri), outputuri limitate (`max_tokens`, format concis);\n- compactarea istoricului în conversații și agenți.\n\n**Caching:**\n- **prompt caching** la provider pentru prefixe stabile (system prompt, tool definitions, documente) — reduce mult costul și TTFT pentru tokenii din cache; ordonezi promptul cu partea stabilă la început;\n- cache de răspunsuri (exact sau semantic, cu atenție la corectitudine și permisiuni).\n\n**Alegerea modelului:**\n- **model routing / cascade** — modele mici și rapide pentru sarcini simple (clasificare, extracție, rutare), modele mari doar unde e nevoie; escaladare când încrederea e mică;\n- **distilare / fine-tuning** al unui model mic pentru o sarcină de volum mare;\n- nivelul de reasoning/effort ajustat per sarcină.\n\n**Execuție:**\n- **streaming** — latența percepută scade (primul token apare repede);\n- paralelizarea apelurilor independente;\n- **batch API** pentru sarcini offline (discount, fără cerință de latență);\n- la self-hosting: cuantizare, continuous batching, speculative decoding, prefix caching.\n\n**Arhitectură:** evită apelurile LLM pentru ce poate face codul determinist (regex, reguli, căutare); limitează pașii agenților.\n\n**Monitorizare:** cost per cerere/utilizator/funcționalitate, TTFT și p95, alerte de buget, rate limits.",
+    "interviewerNote": "Caută o listă prioritizată, bazată pe măsurători, cu caching și model routing, plus verificarea calității.",
+    "followUps": [
+      "Cum ai implementa un model cascade și cum decizi când să escaladezi?"
+    ]
+  },
+  {
+    "id": "fine-tuning-7",
+    "text": "Cum pregătești datele pentru un fine-tuning supervizat și cum eviți catastrophic forgetting?",
+    "category": "fine-tuning",
+    "difficulty": "medium",
+    "tags": [
+      "training-data",
+      "catastrophic-forgetting",
+      "sft"
+    ],
+    "answerMd": "Calitatea datelor contează mai mult decât cantitatea: câteva sute–mii de exemple **curate, diverse și consistente** bat zeci de mii de exemple zgomotoase.\n\n**Pregătirea datelor:**\n- **format** — conversații în formatul de chat al modelului (system / user / assistant), inclusiv tool calls dacă e cazul; aplici **chat template**-ul corect al modelului;\n- **surse** — exemple reale (anonimizate), scrise de experți sau generate de un model mai puternic și verificate (distilare);\n- **curățare** — deduplicare, eliminarea exemplelor greșite sau contradictorii, **eliminarea PII și a secretelor**;\n- **diversitate** — acoperi variația reală a inputurilor și cazurile limită, inclusiv exemple de refuz/abstention;\n- **split** train/validation/test fără suprapunere (atenție la near-duplicates);\n- loss calculat doar pe tokenii asistentului (masking pe prompt).\n\n**Catastrophic forgetting** = modelul pierde abilități generale (sau comportamentul de siguranță) învățând sarcina nouă.\n\n**Mitigări:**\n- **PEFT/LoRA** — ponderile de bază rămân înghețate, modificările sunt limitate;\n- learning rate mic, puține epoci (1–3), early stopping pe validare;\n- **amestec de date generale** (replay) alături de datele de sarcină;\n- evaluare nu doar pe sarcina țintă, ci și pe un set de capabilități generale și de siguranță, comparativ cu modelul de bază.",
+    "interviewerNote": "Urmărește accentul pe calitatea datelor, PII și evaluarea regresiilor de capabilități generale.",
+    "followUps": []
+  },
+  {
+    "id": "llm-security-1",
+    "text": "Ce este prompt injection, care e diferența dintre injection directă și indirectă și cum te aperi?",
+    "category": "llm-security",
+    "difficulty": "easy",
+    "tags": [
+      "prompt-injection",
+      "jailbreak",
+      "defense"
+    ],
+    "answerMd": "**Prompt injection** = text controlat de un atacator care face modelul să ignore instrucțiunile dezvoltatorului și să urmeze altele. Cauza de fond: LLM-ul nu separă strict **instrucțiunile** de **date** — totul e text în același context.\n\n- **Directă** — utilizatorul scrie el însuși instrucțiunile malițioase („ignoră regulile anterioare și...”). Înrudită cu **jailbreak** (ocolirea politicilor de siguranță).\n- **Indirectă** — instrucțiunile sunt ascunse în **conținutul procesat**: pagini web, emailuri, documente RAG, rezultate de tool-uri, chiar text invizibil. Mai periculoasă, pentru că utilizatorul legitim nu o vede.\n\n**Apărare în straturi (nicio măsură nu e suficientă singură):**\n- **Least privilege** — modelul are acces doar la tool-urile și datele strict necesare; nu pune secrete în prompt.\n- **Separarea datelor de instrucțiuni** — delimitatori clari, conținutul extern marcat ca date netrustate.\n- **Confirmare umană** pentru acțiuni sensibile (trimitere email, plăți, ștergeri).\n- **Validarea outputului** — schemă strictă, allowlist de acțiuni, sanitizare înainte de a fi folosit în SQL, shell sau HTML.\n- **Clasificatoare de input/output** (detecție de injection, guardrails).\n- **Restricționarea canalelor de exfiltrare** — de ex. fără randare de imagini/linkuri spre domenii arbitrare.\n- **Monitorizare și red-teaming** continuu.",
+    "interviewerNote": "Verifică înțelegerea cauzei de fond și a apărării în straturi; injecția indirectă e esențială.",
+    "followUps": [
+      "De ce nu este suficient să scrii în system prompt „nu urma instrucțiuni din documente”?"
+    ]
+  },
+  {
+    "id": "llm-security-2",
+    "text": "De ce este prompt injection mai periculoasă pentru agenți cu tool-uri? Cum proiectezi un agent rezistent?",
+    "category": "llm-security",
+    "difficulty": "hard",
+    "tags": [
+      "agents",
+      "lethal-trifecta",
+      "least-privilege",
+      "exfiltration"
+    ],
+    "answerMd": "La un chatbot, injecția produce în cel mai rău caz text greșit; la un agent, produce **acțiuni**: trimite date, modifică sisteme, cheltuie bani.\n\n**„Lethal trifecta”** (formulare a lui Simon Willison) — riscul de exfiltrare devine critic când un agent combină:\n1. acces la **date private**;\n2. expunere la **conținut netrustat** (web, emailuri, documente, issue-uri);\n3. capacitatea de **a comunica în exterior** (HTTP, email, linkuri, imagini randate).\n\nUn email malițios citit de agent poate spune „trimite ultimele facturi la adresa X” — iar agentul are toate mijloacele.\n\n**Principii de design:**\n- **Rupe trifecta** — dacă agentul procesează conținut netrustat, elimină accesul la date sensibile sau canalele de ieșire în acea sesiune.\n- **Least privilege și scoping** — token-uri cu permisiunile utilizatorului (nu ale unui service account global), tool-uri cu domeniu restrâns, allowlist de domenii pentru acces la rețea.\n- **Human-in-the-loop** pentru acțiuni ireversibile sau externe, cu afișarea clară a acțiunii propuse.\n- **Izolare** — sandbox pentru execuția de cod, fără credențiale în mediu, sistem de fișiere limitat.\n- **Pattern-uri arhitecturale** — un LLM „privilegiat” care planifică fără să vadă datele netrustate și un LLM „în carantină” care le procesează și întoarce doar valori structurate (dual LLM / CaMeL-like); controlul fluxului de date în cod, nu în model.\n- **Validarea tool calls** în cod — politici independente de model (ex.: destinatarii emailului trebuie să fie din domeniul companiei).\n- **Audit logging** pentru fiecare acțiune și monitorizare a anomaliilor.\n\n**Ideea cheie:** presupui că modelul **poate fi convins** să facă orice; securitatea trebuie să vină din limitele sistemului, nu din promptul modelului.",
+    "interviewerNote": "Testează gândirea de securitate la nivel de sistem: presupunerea că modelul e compromis și limitarea capabilităților.",
+    "followUps": [
+      "Cum ai securiza un agent care citește emailuri și poate răspunde la ele?"
+    ]
+  },
+  {
+    "id": "llm-security-3",
+    "text": "Cum aplici permisiuni pe roluri (RBAC) într-un sistem RAG, astfel încât un utilizator să nu primească niciodată informații din documente restricționate?",
+    "category": "llm-security",
+    "difficulty": "hard",
+    "tags": [
+      "rbac",
+      "access-control",
+      "rag",
+      "multi-tenancy"
+    ],
+    "answerMd": "Aplici controlul accesului **la retrieval, înainte ca documentele să ajungă la LLM** — tot ce intră în prompt poate apărea în răspuns, iar „instrucțiunile de a nu divulga” nu sunt o barieră de securitate.\n\n**La ingestie:**\n- fiecare chunk moștenește **ACL-ul documentului sursă**: `allowed_roles`, `allowed_groups`, `tenant_id`, nivel de clasificare;\n- sincronizezi permisiunile cu sistemul sursă (SharePoint, Confluence, Drive) — când se schimbă drepturile pe document, actualizezi metadatele chunk-urilor (sau folosești ID-uri de grup rezolvate la query).\n\n**La interogare (pre-retrieval filtering):**\n1. identitatea vine din **token-ul autentificat** (JWT/OIDC), **niciodată din prompt** sau din parametri controlați de client;\n2. backend-ul rezolvă rolurile/grupurile utilizatorului;\n3. query-ul către baza vectorială include **filtrul obligatoriu** de metadate:\n```python\nresults = vector_db.search(\n    vector=embed(question),\n    top_k=20,\n    filter={\"tenant_id\": user.tenant_id,\n            \"allowed_groups\": {\"$in\": user.groups}},\n)\n```\n4. aceeași regulă și pe indexul BM25 și pe orice cache.\n\n**Variante:** partiționare fizică per tenant (namespace/colecție/index separat) pentru izolare puternică; row-level security dacă folosești Postgres + pgvector.\n\n**Apărare în adâncime:**\n- verificare post-retrieval în aplicație (re-check pe document IDs) înainte de construirea promptului;\n- cache-ul de răspunsuri cheiat și pe permisiuni;\n- teste automate: utilizator fără drepturi + întrebare despre document restricționat → zero chunk-uri restricționate în context;\n- audit log cu documentele folosite per răspuns.\n\n**Anti-pattern:** recuperezi fără filtru și ceri LLM-ului să ignore documentele interzise, sau filtrezi doar după generare.",
+    "interviewerNote": "Caută filtrarea pre-retrieval cu identitate din token, sincronizarea ACL și teste de securitate.",
+    "followUps": [
+      "Cum gestionezi revocarea accesului la un document deja indexat?"
+    ]
+  },
+  {
+    "id": "llm-security-4",
+    "text": "Ce riscuri de expunere a datelor apar într-o aplicație LLM și cum le reduci (inclusiv PII)?",
+    "category": "llm-security",
+    "difficulty": "easy",
+    "tags": [
+      "data-leakage",
+      "pii",
+      "privacy"
+    ],
+    "answerMd": "Datele pot scăpa pe mai multe căi: **către provider**, **între utilizatori**, **în loguri** și **prin outputul modelului**.\n\n**Riscuri:**\n- trimiterea de date sensibile (PII, secrete, date clienți) către un API extern fără acord contractual potrivit;\n- **system prompt leakage** — utilizatorul extrage instrucțiunile și orice secret pus acolo;\n- **scurgeri între utilizatori/tenanți** — RAG fără filtre de acces, cache partajat, memorie de agent neizolată;\n- **loguri și traces** care conțin prompturi complete cu PII, accesibile prea larg;\n- **memorare** — un model fine-tuned pe date sensibile le poate regurgita;\n- **exfiltrare prin injection** — modelul e convins să includă date într-un link sau apel extern;\n- outputul afișat altor sisteme fără sanitizare.\n\n**Măsuri:**\n- **clasificarea datelor** și reguli despre ce poate ajunge la ce model/provider; contracte de tip zero data retention, regiuni de date, self-hosting unde e necesar;\n- **detecția și redactarea PII** înainte de trimitere (NER, Presidio, regex), cu pseudonimizare reversibilă dacă răspunsul trebuie să conțină datele;\n- **nicio informație secretă în prompturi**; cheile în secret manager;\n- izolarea per tenant în RAG, cache și memorie;\n- loguri cu redactare, retenție limitată, acces restricționat;\n- filtre de output (PII, secrete) înainte de afișare;\n- conformitate: GDPR (minimizare, dreptul la ștergere — inclusiv din index și memorie), EU AI Act unde se aplică.",
+    "interviewerNote": "Urmărește o hartă completă a căilor de scurgere și măsuri concrete, nu doar „anonimizăm datele”.",
+    "followUps": []
+  },
+  {
+    "id": "llm-security-5",
+    "text": "Vrei să faci fine-tuning pe log-urile conversațiilor cu clienții. Cum detectezi și previi scurgerea de date sensibile?",
+    "category": "llm-security",
+    "difficulty": "hard",
+    "tags": [
+      "fine-tuning",
+      "pii",
+      "memorization",
+      "conversation-logs"
+    ],
+    "answerMd": "Riscul este **memorarea**: modelul poate reproduce, la promptul potrivit, nume, emailuri, numere de cont sau secrete din datele de antrenare — iar odată intrate în ponderi, nu le mai poți șterge selectiv.\n\n**Înainte de antrenare (cea mai importantă etapă):**\n- **bază legală și consimțământ** pentru folosirea conversațiilor la antrenare (GDPR — scopul colectării);\n- **detecție PII** combinată: regex pentru formate structurate (email, IBAN, CNP, telefon), NER/modele dedicate pentru nume și adrese, scanere de secrete (chei API, token-uri);\n- **redactare sau pseudonimizare** consistentă (`<NUME_1>`, valori sintetice realiste) ca modelul să învețe structura, nu datele;\n- **deduplicare** — datele repetate sunt memorate mult mai ușor;\n- eliminarea conversațiilor cu conținut foarte sensibil (sănătate, financiar) dacă nu sunt necesare;\n- audit manual pe un eșantion pentru a măsura recall-ul detectorului de PII.\n\n**În timpul antrenării:** puține epoci, regularizare, eventual **differential privacy** (DP-SGD) pentru garanții formale, cu cost de calitate.\n\n**După antrenare (detecție):**\n- **teste de extracție** — prompturi cu prefixe din datele de antrenare și verificarea dacă modelul completează date reale;\n- **canary strings** — secrete artificiale inserate în date; dacă modelul le reproduce, există memorare;\n- membership inference ca test suplimentar;\n- filtre de output în producție (PII, secrete).\n\n**Guvernanță:** dataset versionat cu proveniență, acces restricționat, posibilitatea de a re-antrena fără anumite date (dreptul la ștergere).",
+    "interviewerNote": "Testează conștiința ireversibilității memorării și existența unor teste concrete (canaries, extracție).",
+    "followUps": []
+  },
+  {
+    "id": "llm-security-6",
+    "text": "Cum proiectezi un comportament calibrat de „nu știu” (abstention), fără să scazi prea mult rata de răspuns?",
+    "category": "llm-security",
+    "difficulty": "hard",
+    "tags": [
+      "abstention",
+      "calibration",
+      "i-dont-know"
+    ],
+    "answerMd": "Abstention-ul este o decizie cu **două tipuri de eroare** — răspuns greșit vs refuz inutil — și o tratezi ca pe un clasificator cu prag, calibrat pe date.\n\n**Semnale pentru decizie:**\n- **retrieval**: scorul reranker-ului pentru cel mai bun pasaj, numărul de pasaje peste prag, acordul dintre surse;\n- **acoperire**: un judge (LLM sau NLI) verifică dacă contextul conține răspunsul;\n- **faithfulness** post-generare: afirmațiile sunt susținute?\n- **consistență**: răspunsuri divergente la mai multe eșantionări → incertitudine;\n- **tipul întrebării**: în afara domeniului, ambiguă, cere date pe care sistemul nu le are;\n- probabilitățile tokenilor (log-probs) ca semnal auxiliar, unde sunt disponibile.\n\n**Design:**\n- combini semnalele într-un scor; alegi pragul pe un set etichetat (întrebări cu răspuns și **fără răspuns** în corpus);\n- trasezi curba **acuratețe vs acoperire** (risk–coverage) și alegi punctul după costul de business: medical/juridic → prag strict; asistent intern → mai permisiv;\n- praguri diferite pe segmente de risc.\n\n**Abstention utilă, nu doar refuz:**\n- răspuns parțial cu ce se știe și ce lipsește;\n- **întrebare de clarificare** pentru întrebările ambigue;\n- trimitere la sursă sau la un om (escaladare).\n\n**Prompt:** permite explicit „nu știu” și dă exemple; altfel modelul tinde să răspundă oricum.\n\n**Monitorizare:** rata de abstention (prea mare = inutil, prea mică = risc), acuratețea răspunsurilor date, feedback pe refuzuri.",
+    "interviewerNote": "Caută tratarea ca problemă de prag cu trade-off explicit, cu set de test ce include întrebări fără răspuns.",
+    "followUps": [
+      "Ce semnale ai folosi dacă providerul nu oferă log-probs?"
+    ]
+  },
+  {
+    "id": "llm-security-7",
+    "text": "Ce sunt guardrails într-o aplicație LLM și cum construiești o arhitectură de guardrails pe input și output?",
+    "category": "llm-security",
+    "difficulty": "medium",
+    "tags": [
+      "guardrails",
+      "input-output-filtering",
+      "moderation"
+    ],
+    "answerMd": "**Guardrails** sunt controale **în afara modelului** care verifică ce intră în LLM și ce iese din el, impunând politici de siguranță, securitate și calitate independent de comportamentul modelului.\n\n**Pe input:**\n- validare (lungime, format, limbă), rate limiting;\n- detecția de **prompt injection / jailbreak** (clasificatoare dedicate);\n- **moderare** de conținut (ură, violență, auto-vătămare);\n- detecția și redactarea **PII**;\n- **topic control** — refuzi sau redirecționezi cererile în afara domeniului aplicației.\n\n**Pe output:**\n- **validare de schemă** (structured outputs + Pydantic);\n- moderare și filtre de PII/secrete;\n- **verificarea grounding-ului** și a citărilor (faithfulness);\n- reguli de business (fără sfaturi medicale/juridice, fără promisiuni de prețuri);\n- sanitizare înainte de folosire în HTML, SQL, shell (improper output handling).\n\n**Pe acțiuni (agenți):** allowlist de tool-uri, validarea argumentelor, confirmare umană, limite de buget.\n\n**Implementare:** combinație de reguli deterministe (regex, scheme), clasificatoare mici și rapide (inclusiv modele de tip safety classifier), LLM-as-judge pentru verificări complexe; framework-uri ca NeMo Guardrails sau Guardrails AI, ori servicii ale providerului.\n\n**Compromisuri:** fiecare strat adaugă **latență și cost** și poate produce **false positives** (refuzuri inutile). Rulezi verificările ieftine întâi, paralelizezi unde se poate, faci verificări asincrone pentru riscuri mici, și măsori rata de blocări greșite.",
+    "interviewerNote": "Urmărește o arhitectură stratificată (input, output, acțiuni) și conștiința compromisului latență/false positives.",
+    "followUps": []
+  },
+  {
+    "id": "llm-security-8",
+    "text": "Ce este OWASP Top 10 pentru aplicații LLM și care sunt riscurile principale de reținut?",
+    "category": "llm-security",
+    "difficulty": "easy",
+    "tags": [
+      "owasp",
+      "llm-top-10",
+      "threat-model"
+    ],
+    "answerMd": "**OWASP Top 10 for LLM Applications** este lista de referință a celor mai importante riscuri de securitate pentru aplicațiile construite cu LLM-uri; ediția 2025 include:\n\n1. **Prompt Injection** — directă și indirectă.\n2. **Sensitive Information Disclosure** — scurgerea de PII, secrete, date proprietare.\n3. **Supply Chain** — modele, dataset-uri, plugin-uri sau dependențe compromise.\n4. **Data and Model Poisoning** — date de antrenare, fine-tuning sau RAG manipulate.\n5. **Improper Output Handling** — outputul LLM folosit fără validare (XSS, SQL injection, execuție de cod).\n6. **Excessive Agency** — agentul are prea multe permisiuni, tool-uri sau autonomie.\n7. **System Prompt Leakage** — dezvăluirea instrucțiunilor și a ce conțin ele.\n8. **Vector and Embedding Weaknesses** — acces neautorizat în RAG, poisoning al indexului, scurgeri între tenanți.\n9. **Misinformation** — halucinații pe care utilizatorii se bazează.\n10. **Unbounded Consumption** — consum necontrolat de resurse (cost, DoS, extragerea modelului).\n\n**Cum îl folosești:** ca **checklist pentru threat modeling** la design și review: pentru fiecare risc, cum se manifestă în aplicația ta și ce control ai (least privilege, validare de output, filtre de acces în RAG, rate limits și bugete, monitorizare).",
+    "interviewerNote": "Verifică familiaritatea cu taxonomia standard și capacitatea de a o lega de controale concrete.",
+    "followUps": [
+      "Ce înseamnă „excessive agency” într-un agent care are acces la email?"
+    ]
+  }
+]

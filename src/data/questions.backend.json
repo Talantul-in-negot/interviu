@@ -1,0 +1,548 @@
+[
+  {
+    "id": "fastapi-1",
+    "text": "Cum definești un endpoint GET și unul POST în FastAPI și care este diferența practică dintre ele?",
+    "category": "fastapi",
+    "difficulty": "easy",
+    "tags": [
+      "fastapi",
+      "http",
+      "routes"
+    ],
+    "answerMd": "GET citește date, nu are efecte secundare și primește parametrii în URL (path și query). POST creează sau declanșează o acțiune și primește datele în **body** (de obicei JSON).\n\n```python\nfrom fastapi import FastAPI\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\nclass ItemIn(BaseModel):\n    name: str\n    price: float\n\n@app.get(\"/items/{item_id}\")\nasync def get_item(item_id: int, verbose: bool = False):\n    return {\"id\": item_id, \"verbose\": verbose}\n\n@app.post(\"/items\", status_code=201)\nasync def create_item(item: ItemIn):\n    return item\n```\n\n- GET este **safe** și idempotent, deci poate fi cache-uit; POST nu este idempotent implicit.\n- Funcția poate returna dict, listă, model Pydantic sau orice este serializabil; FastAPI îl transformă în JSON.\n- Date sensibile sau mari nu se pun niciodată în query string, pentru că ajung în loguri.",
+    "interviewerNote": "Verifică dacă candidatul înțelege semantica HTTP și nu doar sintaxa decoratorilor.",
+    "followUps": [
+      "De ce nu se pun parole în query string?",
+      "Ce status code returnezi la o creare reușită?"
+    ]
+  },
+  {
+    "id": "fastapi-2",
+    "text": "Care este diferența dintre path parameters și query parameters în FastAPI și când le folosești pe fiecare?",
+    "category": "fastapi",
+    "difficulty": "easy",
+    "tags": [
+      "fastapi",
+      "parameters"
+    ],
+    "answerMd": "**Path parameter** face parte din ruta care identifică resursa (`/users/{user_id}`); este obligatoriu. **Query parameter** vine după `?` și servește pentru filtrare, sortare, paginare sau opțiuni; este de regulă opțional.\n\n```python\nfrom typing import Annotated\nfrom fastapi import Path, Query\n\n@app.get(\"/users/{user_id}/orders\")\nasync def orders(\n    user_id: Annotated[int, Path(gt=0)],\n    status: str | None = None,\n    limit: Annotated[int, Query(ge=1, le=100)] = 20,\n):\n    ...\n```\n\nFastAPI decide singur: dacă numele apare în șablonul rutei este path, dacă e tip simplu (int, str, bool) în afara rutei este query, iar un model Pydantic este body. Validarea (tipuri, `gt`, `le`, `min_length`) se face automat și produce 422 cu detalii la eșec.",
+    "interviewerNote": "Urmărește dacă știe regula de decizie și validarea declarativă prin Annotated, Path și Query.",
+    "followUps": [
+      "Ce se întâmplă dacă trimiți `user_id=abc`?"
+    ]
+  },
+  {
+    "id": "fastapi-3",
+    "text": "Cum organizezi un serviciu FastAPI mai mare cu APIRouter și de ce ajută?",
+    "category": "fastapi",
+    "difficulty": "easy",
+    "tags": [
+      "fastapi",
+      "apirouter",
+      "structure"
+    ],
+    "answerMd": "`APIRouter` permite împărțirea rutelor pe module (users, orders, billing) în loc de un singur `main.py`. Fiecare router poate avea `prefix`, `tags`, `dependencies` și `responses` comune.\n\n```python\n# routers/users.py\nrouter = APIRouter(prefix=\"/users\", tags=[\"users\"],\n                   dependencies=[Depends(get_current_user)])\n\n@router.get(\"/{user_id}\")\nasync def read_user(user_id: int): ...\n\n# main.py\napp = FastAPI()\napp.include_router(users.router, prefix=\"/api/v1\")\n```\n\nBeneficii: cod modular, autentificare aplicată o dată pe tot routerul, versionare simplă prin prefix, documentație OpenAPI grupată pe taguri și teste pe module. Logica de business rămâne într-un strat de servicii, nu în funcțiile de rută.",
+    "interviewerNote": "Verifică experiența cu structura unui proiect real, nu doar a unui fișier demo.",
+    "followUps": [
+      "Cum versionezi API-ul cu routere?"
+    ]
+  },
+  {
+    "id": "fastapi-4",
+    "text": "Care este diferența dintre `Depends()` și middleware în FastAPI și când alegi fiecare?",
+    "category": "fastapi",
+    "difficulty": "medium",
+    "tags": [
+      "fastapi",
+      "depends",
+      "middleware"
+    ],
+    "answerMd": "**Middleware** rulează pentru **fiecare** request și response, înaintea rutării, fără să cunoască ruta sau parametrii ei. Este potrivit pentru preocupări transversale: logging, CORS, request-id, metrici, compresie, timeout global.\n\n**Depends()** rulează doar pentru rutele care îl declară, are acces la parametrii tipați și poate returna o valoare injectată (utilizatorul curent, sesiunea DB). Este vizibil în OpenAPI (ex. schema de securitate) și se poate suprascrie în teste cu `dependency_overrides`.\n\nRegulă practică:\n- fără nevoie de context de rută, valabil pentru tot traficul: middleware\n- logică reutilizabilă cu rezultat, autorizare per rută, resurse cu ciclu de viață: `Depends`\n\nAtenție: middleware-ul bazat pe `BaseHTTPMiddleware` are limitări cu streaming și background tasks, iar autorizarea pusă doar în middleware se ocolește ușor când se adaugă o rută nouă.",
+    "interviewerNote": "Vrea să vadă dacă separă corect preocupările transversale globale de logica injectată per rută.",
+    "followUps": [
+      "Unde pui verificarea JWT și de ce?",
+      "Cum testezi o rută care depinde de baza de date?"
+    ]
+  },
+  {
+    "id": "fastapi-5",
+    "text": "Când folosești `async def` și când `def` pentru o rută FastAPI și ce se întâmplă dacă blochezi event loop-ul?",
+    "category": "fastapi",
+    "difficulty": "medium",
+    "tags": [
+      "fastapi",
+      "async",
+      "concurrency"
+    ],
+    "answerMd": "- `async def` rulează direct pe **event loop**; trebuie să conțină doar apeluri neblocante (`await` pe drivere async: httpx, asyncpg, redis.asyncio).\n- `def` este rulat de FastAPI într-un **threadpool** (anyio, implicit 40 de thread-uri), deci nu blochează loop-ul.\n\nGreșeala clasică este să pui `requests.get()`, `time.sleep()`, un driver DB sincron sau calcul CPU intens într-un `async def`: un singur request blochează tot procesul, latența tuturor celorlalți crește și apar timeout-uri, deși CPU-ul pare liber.\n\nSoluții:\n- apel blocant inevitabil: declari ruta cu `def` sau folosești `await run_in_threadpool(...)` / `asyncio.to_thread`\n- preferi biblioteci async\n- CPU-bound: proces separat (worker, Celery, `ProcessPoolExecutor`), nu thread, din cauza GIL.\n\nThreadpool-ul este și el limitat, deci prea multe `def` blocante lungi îl pot epuiza.",
+    "interviewerNote": "Test clasic de producție: candidatul trebuie să explice simptomul (latență pentru toți) și remediul.",
+    "followUps": [
+      "Cum detectezi că loop-ul este blocat?",
+      "De ce nu ajută thread-urile la calcul CPU intens?"
+    ]
+  },
+  {
+    "id": "fastapi-6",
+    "text": "Cum funcționează dependențele cu `yield` în FastAPI și când le folosești?",
+    "category": "fastapi",
+    "difficulty": "medium",
+    "tags": [
+      "fastapi",
+      "depends",
+      "yield",
+      "resources"
+    ],
+    "answerMd": "O dependență cu `yield` este un generator: codul dinaintea `yield` se execută înainte de rută, valoarea cedată este injectată, iar codul de după `yield` rulează la final, ca un context manager (cleanup).\n\n```python\nasync def get_session():\n    async with SessionLocal() as session:\n        try:\n            yield session\n            await session.commit()\n        except Exception:\n            await session.rollback()\n            raise\n```\n\nFolosești pentru resurse cu ciclu de viață per request: sesiuni DB, conexiuni, fișiere temporare, lock-uri. Cleanup-ul rulează și când ruta aruncă excepție. Momentul exact al cleanup-ului față de trimiterea răspunsului a diferit între versiuni, deci nu te baza pe resursă în `BackgroundTasks`; verifică documentația versiunii folosite.",
+    "interviewerNote": "Verifică dacă înțelege managementul resurselor și momentul exact al cleanup-ului.",
+    "followUps": [
+      "Ce se întâmplă cu sesiunea DB dacă ruta aruncă o excepție?"
+    ]
+  },
+  {
+    "id": "fastapi-7",
+    "text": "Cum testezi o aplicație FastAPI cu `TestClient` și cum înlocuiești dependențele reale (DB, auth) în teste?",
+    "category": "fastapi",
+    "difficulty": "medium",
+    "tags": [
+      "fastapi",
+      "testing",
+      "testclient"
+    ],
+    "answerMd": "`TestClient` (bazat pe httpx) apelează aplicația în proces, fără server real.\n\n```python\nfrom fastapi.testclient import TestClient\nfrom app.main import app, get_session, get_current_user\n\ndef fake_user():\n    return User(id=1, role=\"admin\")\n\napp.dependency_overrides[get_current_user] = fake_user\napp.dependency_overrides[get_session] = get_test_session\n\nclient = TestClient(app)\n\ndef test_create_item():\n    r = client.post(\"/items\", json={\"name\": \"x\", \"price\": 3})\n    assert r.status_code == 201\n    assert r.json()[\"name\"] == \"x\"\n```\n\nPuncte cheie:\n- `app.dependency_overrides` înlocuiește dependențe fără monkeypatch; se curăță la final (`.clear()` într-un fixture)\n- DB de test: SQLite în memorie sau Postgres efemer, cu rollback per test\n- pentru teste async: `httpx.AsyncClient` cu `ASGITransport` și `pytest-asyncio`\n- `with TestClient(app)` rulează evenimentele de lifespan (startup/shutdown).",
+    "interviewerNote": "Caută practică reală de testare, în special folosirea dependency_overrides.",
+    "followUps": [
+      "Cum testezi un endpoint async care apelează un serviciu extern?"
+    ]
+  },
+  {
+    "id": "fastapi-8",
+    "text": "Cum decide FastAPI de unde vine fiecare parametru (body, query, path, header, dependență) și cum controlezi explicit asta cu `Body`, `Query`, `Header`, `Depends`?",
+    "category": "fastapi",
+    "difficulty": "hard",
+    "tags": [
+      "fastapi",
+      "parameters",
+      "validation",
+      "body"
+    ],
+    "answerMd": "Regulile implicite, în ordinea inspectării semnăturii:\n1. numele apare în șablonul de rută: **path**\n2. tip scalar (int, str, bool, enum) sau listă de scalari: **query**\n3. model Pydantic (sau dataclass): **body** JSON\n4. valoare implicită `Depends(...)`: **dependență**, rezolvată recursiv ca graf\n\nControlul explicit se face cu `Query`, `Path`, `Header`, `Cookie`, `Body`, `Form`, `File`:\n\n```python\n@app.post(\"/items\")\nasync def f(\n    item: ItemIn,                                   # body\n    importance: Annotated[int, Body()],             # al doilea câmp de body\n    user_agent: Annotated[str | None, Header()] = None,\n    tags: Annotated[list[str], Query()] = [],       # listă în query\n    user: User = Depends(get_current_user),\n):\n```\n\nDacă ai mai multe valori de body, FastAPI așteaptă un JSON cu cheile după numele parametrilor. Cu un singur model, `Body(embed=True)` îl împachetează sub o cheie. Dependențele se cache-uiesc per request (`use_cache=True`), deci aceeași dependență apelată de mai multe ori rulează o singură dată.",
+    "interviewerNote": "Testează înțelegerea modelului intern de rezolvare a parametrilor, nu doar utilizarea de suprafață.",
+    "followUps": [
+      "Când folosești Body(embed=True)?",
+      "Cum primești un header cu cratimă, gen X-Request-ID?"
+    ]
+  },
+  {
+    "id": "fastapi-9",
+    "text": "Cum rulezi sarcini în fundal în FastAPI: `BackgroundTasks` versus o coadă de joburi, și ce rol are `lifespan`?",
+    "category": "fastapi",
+    "difficulty": "hard",
+    "tags": [
+      "fastapi",
+      "background-tasks",
+      "lifespan",
+      "queues"
+    ],
+    "answerMd": "`BackgroundTasks` rulează o funcție **după trimiterea răspunsului**, în același proces. Este bună pentru lucruri scurte și tolerante la pierdere: trimis email, scris un log de audit.\n\nLimite: nu este durabil (dacă procesul cade, sarcina se pierde), nu are retry, scalare sau vizibilitate și consumă același worker. Pentru joburi lungi, critice sau CPU-bound folosești o **coadă** (Celery, RQ, arq, Dramatiq, RabbitMQ) cu workeri separați, retry, backoff și DLQ; endpoint-ul returnează `202 Accepted` + un `job_id` care se poate interoga.\n\n`lifespan` este handler-ul de startup/shutdown al aplicației (înlocuiește `on_event`):\n\n```python\n@asynccontextmanager\nasync def lifespan(app):\n    app.state.http = httpx.AsyncClient()\n    app.state.redis = await create_redis()\n    yield\n    await app.state.http.aclose()\n\napp = FastAPI(lifespan=lifespan)\n```\n\nÎl folosești pentru resurse partajate pe toată viața procesului (pool-uri de conexiuni, modele ML încărcate o singură dată), spre deosebire de dependențele `yield` care sunt per request.",
+    "interviewerNote": "Verifică judecata de arhitectură: când este suficient un task local și când trebuie infrastructură durabilă.",
+    "followUps": [
+      "Cum faci joburile idempotente la retry?",
+      "Unde încarci un model ML mare?"
+    ]
+  },
+  {
+    "id": "pydantic-1",
+    "text": "Cum folosește FastAPI un model Pydantic ca body și ce se întâmplă când lipsește un câmp obligatoriu sau are tip greșit?",
+    "category": "pydantic",
+    "difficulty": "easy",
+    "tags": [
+      "pydantic",
+      "fastapi",
+      "validation",
+      "422"
+    ],
+    "answerMd": "FastAPI citește JSON-ul, îl validează prin modelul Pydantic și îl transmite funcției ca instanță tipată. Dacă validarea eșuează, ruta **nu se execută**, iar răspunsul este `422 Unprocessable Entity` cu o listă de erori.\n\n```python\nclass UserIn(BaseModel):\n    name: str\n    age: int\n\n# POST {\"name\": \"Ana\"}  ->  422\n# {\"detail\": [{\"type\": \"missing\", \"loc\": [\"body\", \"age\"],\n#              \"msg\": \"Field required\", \"input\": {...}}]}\n```\n\nAvantaje față de `dict` brut: validare și coerciție automată (`\"5\"` devine `5` în modul lax), documentație OpenAPI generată, autocomplete și erori precise cu locația câmpului. Validarea la graniță înseamnă că restul codului poate presupune date corecte.",
+    "interviewerNote": "Verifică înțelegerea validării la granița aplicației și a codului 422.",
+    "followUps": [
+      "De ce 422 și nu 400?"
+    ]
+  },
+  {
+    "id": "pydantic-2",
+    "text": "Cum impui constrângeri pe câmpuri în Pydantic v2 (lungime minimă, valoare pozitivă, opțional vs obligatoriu)?",
+    "category": "pydantic",
+    "difficulty": "easy",
+    "tags": [
+      "pydantic",
+      "field",
+      "constraints"
+    ],
+    "answerMd": "Se folosește `Field` (sau tipuri constrânse cu `Annotated`):\n\n```python\nfrom typing import Annotated\nfrom pydantic import BaseModel, Field, EmailStr\n\nclass User(BaseModel):\n    name: str = Field(min_length=3, max_length=50)\n    age: Annotated[int, Field(ge=18, le=120)]\n    email: EmailStr | None = None      # opțional, implicit None\n    tags: list[str] = Field(default_factory=list)\n```\n\n- câmp **obligatoriu**: fără valoare implicită\n- câmp **opțional**: are valoare implicită; `str | None` fără default rămâne obligatoriu, dar acceptă `None`\n- constrângeri uzuale: `gt/ge/lt/le`, `min_length/max_length`, `pattern`, `max_digits`\n- pentru valori implicite mutabile folosești `default_factory`, ca intenția să fie clară.\n\n`EmailStr` cere pachetul `email-validator`.",
+    "interviewerNote": "Distincția obligatoriu vs Optional este o greșeală frecventă la candidați.",
+    "followUps": [
+      "Ce diferență este între `x: str | None` și `x: str | None = None`?"
+    ]
+  },
+  {
+    "id": "pydantic-3",
+    "text": "Cum scrii validatori personalizați în Pydantic v2 cu `field_validator`?",
+    "category": "pydantic",
+    "difficulty": "medium",
+    "tags": [
+      "pydantic",
+      "field-validator",
+      "v2"
+    ],
+    "answerMd": "`@field_validator` validează sau transformă unul sau mai multe câmpuri. Este un classmethod; returnează valoarea (eventual modificată) sau ridică `ValueError`.\n\n```python\nfrom pydantic import BaseModel, field_validator\n\nclass Signup(BaseModel):\n    username: str\n    password: str\n\n    @field_validator(\"username\")\n    @classmethod\n    def normalize(cls, v: str) -> str:\n        v = v.strip().lower()\n        if not v.isalnum():\n            raise ValueError(\"doar litere și cifre\")\n        return v\n```\n\n- `mode=\"after\"` (implicit) rulează după validarea tipului; `mode=\"before\"` primește datele brute (util pentru curățare, ex. `\"1,2,3\"` în listă); `mode=\"wrap\"` controlează tot lanțul\n- în v1 se numea `@validator`, în v2 este `field_validator`\n- erorile se agregă în `ValidationError`, mapate la `422` în FastAPI\n- logica cu I/O (verificare unicitate în DB) nu aparține validatorului, ci stratului de servicii.",
+    "interviewerNote": "Verifică dacă știe API-ul v2 și cum se separă validarea de regulile de business.",
+    "followUps": [
+      "Ce diferență este între mode=before și after?"
+    ]
+  },
+  {
+    "id": "pydantic-4",
+    "text": "Cum validezi reguli care implică mai multe câmpuri (ex. `end > start`) cu `model_validator`?",
+    "category": "pydantic",
+    "difficulty": "medium",
+    "tags": [
+      "pydantic",
+      "model-validator",
+      "v2"
+    ],
+    "answerMd": "Cu `@model_validator` poți verifica consistența între câmpuri.\n\n```python\nfrom datetime import date\nfrom typing import Self\nfrom pydantic import BaseModel, model_validator\n\nclass Booking(BaseModel):\n    start: date\n    end: date\n\n    @model_validator(mode=\"after\")\n    def check_range(self) -> Self:\n        if self.end <= self.start:\n            raise ValueError(\"end trebuie să fie după start\")\n        return self\n```\n\n- `mode=\"after\"`: primești instanța deja validată pe câmpuri și o returnezi\n- `mode=\"before\"`: primești datele brute (dict), util pentru normalizare sau câmpuri redenumite\n- ridici `ValueError` sau `AssertionError`; eroarea apare cu `loc` gol la nivel de model\n- pentru reguli pe un singur câmp rămâi pe `field_validator`.",
+    "interviewerNote": "Caută diferența dintre validarea per câmp și cea transversală.",
+    "followUps": []
+  },
+  {
+    "id": "pydantic-5",
+    "text": "Cum modelezi și validezi un payload imbricat (comandă cu produse) și cum impui schema răspunsului cu `response_model`?",
+    "category": "pydantic",
+    "difficulty": "medium",
+    "tags": [
+      "pydantic",
+      "nested-models",
+      "response-model",
+      "fastapi"
+    ],
+    "answerMd": "Modelele se compun: un câmp poate fi alt model sau o listă de modele, iar validarea este recursivă, cu `loc` precis în erori (`body.items.1.qty`).\n\n```python\nclass Item(BaseModel):\n    sku: str\n    qty: int = Field(gt=0)\n\nclass OrderIn(BaseModel):\n    customer_id: int\n    items: list[Item] = Field(min_length=1)\n\nclass OrderOut(BaseModel):\n    id: int\n    total: float            # fără câmpuri interne\n\n@app.post(\"/orders\", response_model=OrderOut, status_code=201)\nasync def create(order: OrderIn): ...\n```\n\n`response_model` face trei lucruri: **filtrează** câmpurile (nu scapi `password_hash` din obiectul intern), **validează** ce returnezi și alimentează documentația OpenAPI. Separi modele pe rol (`In`, `Out`, `DB`) ca să nu expui câmpuri interne. Pentru ORM folosești `model_config = ConfigDict(from_attributes=True)`; serializezi manual cu `model_dump(exclude_none=True)` unde e nevoie.",
+    "interviewerNote": "Verifică separarea modelelor de intrare/ieșire și riscul de a expune câmpuri interne.",
+    "followUps": [
+      "De ce nu returnezi direct modelul ORM?"
+    ]
+  },
+  {
+    "id": "pydantic-6",
+    "text": "Ce s-a schimbat de la Pydantic v1 la v2 și cum alegi între modul lax și strict, respectiv uniuni discriminate?",
+    "category": "pydantic",
+    "difficulty": "hard",
+    "tags": [
+      "pydantic",
+      "v2",
+      "strict",
+      "discriminated-union"
+    ],
+    "answerMd": "Schimbări importante în v2: nucleul rescris în Rust (`pydantic-core`, validare mult mai rapidă), redenumiri de API:\n- `.dict()` -> `model_dump()`, `.json()` -> `model_dump_json()`, `parse_obj` -> `model_validate`\n- `@validator` -> `@field_validator`, `@root_validator` -> `@model_validator`\n- `class Config` -> `model_config = ConfigDict(...)`\n- `orm_mode` -> `from_attributes`; `BaseSettings` s-a mutat în pachetul `pydantic-settings`\n\n**Lax vs strict:** implicit Pydantic face coerciție (`\"5\"` -> `5`). Cu `strict=True` (pe model, câmp sau tipuri `Strict*`) tipurile trebuie să corespundă exact; util pentru API-uri financiare sau când nu vrei conversii tăcute.\n\n**Discriminated union** alege rapid și determinist tipul potrivit după un câmp-etichetă, cu erori clare:\n\n```python\nclass Cat(BaseModel): kind: Literal[\"cat\"]; lives: int\nclass Dog(BaseModel): kind: Literal[\"dog\"]; bark: bool\nPet = Annotated[Cat | Dog, Field(discriminator=\"kind\")]\n```\n\nFără discriminator, Pydantic încearcă membrii pe rând, ceea ce este mai lent și produce erori confuze.",
+    "interviewerNote": "Evaluează cunoaștere actuală și migrarea reală, nu doar sintaxa de bază.",
+    "followUps": [
+      "Ce primești la serializare cu `model_dump(mode='json')`?",
+      "Cum validezi un JSON venit de la un LLM cu Pydantic?"
+    ]
+  },
+  {
+    "id": "api-design-1",
+    "text": "Care este diferența dintre PUT și PATCH și ce înseamnă metodă idempotentă?",
+    "category": "api-design",
+    "difficulty": "easy",
+    "tags": [
+      "rest",
+      "http-methods",
+      "idempotency"
+    ],
+    "answerMd": "**PUT** înlocuiește complet resursa cu reprezentarea trimisă; **PATCH** aplică o modificare parțială.\n\nMetodă **idempotentă** înseamnă că repetarea aceleiași cereri lasă serverul în aceeași stare ca o singură cerere:\n- idempotente: GET, PUT, DELETE, HEAD, OPTIONS\n- sigure (fără efecte): GET, HEAD, OPTIONS\n- **POST nu este idempotent** (două POST pot crea două resurse); PATCH nu este garantat idempotent (ex. \"incrementează cu 1\").\n\nCoduri uzuale: `200/204` la update, `201` la creare cu header `Location`, `404` resursă inexistentă, `409` conflict, `422` validare. Idempotența contează la retry-uri de rețea: clientul poate repeta în siguranță un PUT sau DELETE după un timeout.",
+    "interviewerNote": "Test de bază pe semantica HTTP, cerut aproape la orice interviu backend.",
+    "followUps": [
+      "Este DELETE idempotent dacă a doua oară returnează 404?"
+    ]
+  },
+  {
+    "id": "api-design-2",
+    "text": "Cum faci un POST sigur la retry (ex. plată sau creare comandă) folosind idempotency keys?",
+    "category": "api-design",
+    "difficulty": "medium",
+    "tags": [
+      "idempotency",
+      "retries",
+      "reliability"
+    ],
+    "answerMd": "Clientul generează un identificator unic (UUID) și îl trimite în header `Idempotency-Key`. Serverul îl folosește pentru a recunoaște retry-ul.\n\nFlux:\n1. serverul caută cheia într-un store (Redis sau tabel cu constrângere `UNIQUE`)\n2. cheie nouă: o marchează \"în curs\", execută operația, salvează răspunsul (status + body) sub cheie, cu TTL (ex. 24h)\n3. cheie existentă cu același payload: returnează răspunsul salvat, fără re-execuție\n4. aceeași cheie cu payload diferit: `422`/`409`\n5. cerere identică în curs: `409` sau așteptare, ca să evite dubla execuție concurentă.\n\nAtomicitatea este esențială: inserarea cheii și efectul de business trebuie într-o tranzacție sau protejate de lock/unique constraint. Asta rezolvă problema \"am dat timeout, nu știu dacă s-a procesat\". Același principiu se aplică la consumatorii de cozi (livrare at-least-once => consumator idempotent).",
+    "interviewerNote": "Vrea judecată de fiabilitate: retry-uri, concurență și dublă procesare.",
+    "followUps": [
+      "Cât păstrezi cheile și de ce?"
+    ]
+  },
+  {
+    "id": "api-design-3",
+    "text": "Paginare cu offset/limit versus cursor-based: diferențe, avantaje și când alegi fiecare?",
+    "category": "api-design",
+    "difficulty": "medium",
+    "tags": [
+      "pagination",
+      "rest",
+      "performance"
+    ],
+    "answerMd": "**Offset/limit** (`?offset=100&limit=20`): simplu, permite salt la o pagină oarecare. Dezavantaje: la offset mare baza de date parcurge și aruncă rândurile (`OFFSET 100000` este lent) și, dacă se inserează/șterg rânduri între cereri, apar duplicate sau elemente sărite.\n\n**Cursor (keyset)**: clientul trimite un marcaj al ultimului element (`?after=<cursor>`), iar query-ul este `WHERE (created_at, id) > (:ts, :id) ORDER BY created_at, id LIMIT 20`. Performanță stabilă cu index, rezultate consistente la modificări concurente; dezavantaj: fără salt la pagina N și necesită o ordonare stabilă, deterministă.\n\nAlegere: liste mici, administrare, UI cu numere de pagină: offset. Feed-uri, tabele mari, export, API-uri publice: cursor. Cursorul se codifică opac (base64) ca să poți schimba implementarea. Răspunsul conține `items`, `next_cursor` și opțional `has_more`.",
+    "interviewerNote": "Verifică dacă știe costul real al OFFSET și problema consistenței.",
+    "followUps": [
+      "De ce are nevoie cursorul de un tie-breaker (id)?"
+    ]
+  },
+  {
+    "id": "api-design-4",
+    "text": "Cum versionezi un API și cum faci evoluția schemei fără să strici clienții, inclusiv pentru API-uri care folosesc un LLM?",
+    "category": "api-design",
+    "difficulty": "medium",
+    "tags": [
+      "versioning",
+      "schema-evolution",
+      "backward-compatibility",
+      "llm"
+    ],
+    "answerMd": "Principiu: schimbările **aditive** sunt compatibile (câmp nou opțional); cele **breaking** (redenumire, ștergere, schimbare de tip sau semantică) necesită versiune nouă.\n\nVersionare: prefix în cale (`/v1/`), header sau media type. Prefixul este cel mai simplu de rutat și documentat.\n\nPractici:\n- clienții să ignore câmpurile necunoscute (tolerant reader)\n- depreciere graduală: header `Deprecation`/`Sunset`, perioadă de suprapunere, metrici de utilizare pe versiune\n- teste de contract în CI pe schema OpenAPI (ex. diff automat)\n\nLa API-uri cu LLM, schema răspunsului depinde și de prompt și de model:\n- impui ieșirea prin structured output validat cu Pydantic, nu parsezi text liber\n- versionezi împreună **schema, promptul și modelul**; schimbarea unuia poate rupe consumatorii\n- rulezi un set de evaluare (golden set) pe versiunea nouă înainte de rollout și faci canary/shadow\n- ții v1 stabil cu un adaptor, în loc să-i schimbi tăcut comportamentul.",
+    "interviewerNote": "Combină cunoștințe clasice de API cu realitatea aplicațiilor LLM, unde ieșirea este nedeterministă.",
+    "followUps": [
+      "Cum faci un rollout gradual al unei scheme noi?"
+    ]
+  },
+  {
+    "id": "api-design-5",
+    "text": "Ce este gRPC, cum diferă de REST și când l-ai alege?",
+    "category": "api-design",
+    "difficulty": "medium",
+    "tags": [
+      "grpc",
+      "rest",
+      "protobuf"
+    ],
+    "answerMd": "gRPC este un framework RPC peste **HTTP/2** care folosește **Protocol Buffers** (schema în fișiere `.proto`, serializare binară) și generează cod client/server în mai multe limbaje.\n\nAvantaje: payload compact și rapid, contracte stricte și tipate, **streaming** bidirecțional, multiplexare HTTP/2, deadline-uri și anulare integrate.\nDezavantaje: greu de apelat din browser (necesită gRPC-Web), nu se citește/depanează cu curl, tooling și cache HTTP mai puțin accesibile.\n\nAlegere:\n- **gRPC**: comunicare internă între microservicii, latență mică, streaming, poliglot, API-uri cu contract strict\n- **REST/JSON**: API-uri publice, clienți web, simplitate, cache HTTP, ușor de depanat.\n\nEvoluția schemei în protobuf: poți adăuga câmpuri cu numere noi; nu reutiliza și nu schimba numere de câmp, ci rezervă-le (`reserved`).",
+    "interviewerNote": "Verifică argumentarea unui compromis tehnic, nu entuziasm pentru o tehnologie.",
+    "followUps": []
+  },
+  {
+    "id": "api-design-6",
+    "text": "Cum scalezi un API FastAPI care este în principal CPU-bound (ex. inferență sau procesare de imagini)?",
+    "category": "api-design",
+    "difficulty": "hard",
+    "tags": [
+      "scaling",
+      "cpu-bound",
+      "performance",
+      "workers"
+    ],
+    "answerMd": "Mai întâi **măsori** (profiling, CPU vs I/O, latență p95) ca să nu optimizezi greșit. Apoi:\n\n- **Python și GIL**: thread-urile nu ajută la CPU pur. Scalezi pe **procese**: `gunicorn`/`uvicorn --workers N` (aproximativ numărul de nuclee) sau mai multe replici în container.\n- **Nu bloca event loop-ul**: calculul se mută în afara rutei async (process pool sau serviciu separat); altfel latența tuturor crește.\n- **Scalare orizontală** (mai multe replici în spatele unui load balancer, autoscaling pe CPU/latență) este de obicei preferabilă celei verticale, care are plafon și un singur punct de eșec; verticală când problema ține de memorie sau de un model mare care nu încape pe mai multe noduri mici.\n- **Asincron prin coadă**: endpoint-ul pune jobul într-o coadă și returnează `202`; workeri dedicați (eventual GPU) consumă. Permite autoscaling independent și protecție la vârfuri.\n- **Reducerea muncii**: cache pe rezultate, batching, modele cuantizate, extensii native (NumPy, Rust).\n- **Protecție**: rate limiting, timeout, backpressure.",
+    "interviewerNote": "Evaluează gândirea de sistem: identificarea bottleneck-ului și alegerea între procese, replici și cozi.",
+    "followUps": [
+      "De ce nu ajută mai multe thread-uri?",
+      "Cum alegi numărul de workeri?"
+    ]
+  },
+  {
+    "id": "api-design-7",
+    "text": "Cum implementezi rate limiting pentru un API și ce algoritmi există?",
+    "category": "api-design",
+    "difficulty": "hard",
+    "tags": [
+      "rate-limiting",
+      "redis",
+      "algorithms"
+    ],
+    "answerMd": "Scop: protecție împotriva abuzului și a vecinului zgomotos, plus control de costuri (important la API-uri LLM taxate pe token).\n\nAlgoritmi:\n- **Fixed window**: contor pe fereastră (ex. 100/min); simplu, dar permite rafale la marginea ferestrelor.\n- **Sliding window** (log sau counter): precis, consumă mai multă memorie.\n- **Token bucket**: găleată cu jetoane reumplute constant; permite rafale controlate, standardul în practică.\n- **Leaky bucket**: ieșire constantă, netezește traficul.\n\nImplementare distribuită: contoare în **Redis** cu operații atomice (`INCR` + `EXPIRE` sau script Lua) pentru ca toate instanțele să vadă aceeași limită. Cheia: utilizator, API key, IP sau tenant.\n\nRăspuns: `429 Too Many Requests` cu `Retry-After` și headere de tip `RateLimit-*`. Clientul face retry cu backoff exponențial și jitter. Limitele se pun la gateway/proxy sau în aplicație; pentru LLM se limitează și după tokeni, nu doar după număr de cereri.",
+    "interviewerNote": "Caută cunoștințe de algoritmi concreți și de coordonare între instanțe.",
+    "followUps": [
+      "De ce trebuie atomicitate la incrementare?"
+    ]
+  },
+  {
+    "id": "auth-security-1",
+    "text": "Ce este un JWT și cum funcționează autentificarea cu el?",
+    "category": "auth-security",
+    "difficulty": "easy",
+    "tags": [
+      "jwt",
+      "authentication",
+      "tokens"
+    ],
+    "answerMd": "JWT (JSON Web Token) este un token compact în trei părți separate prin punct: **header** (algoritm), **payload** (claims: `sub`, `exp`, `iat`, `iss`, `aud`, roluri) și **semnătură**. Primele două sunt doar codate base64url, deci **pot fi citite de oricine**; semnătura garantează integritatea, nu confidențialitatea.\n\nFlux: utilizatorul se autentifică, serverul emite un token semnat (HS256 cu secret partajat sau RS256/ES256 cu cheie privată), clientul îl trimite în `Authorization: Bearer <token>`, iar API-ul verifică semnătura și `exp`, fără să interogheze baza de date (stateless).\n\nBune practici:\n- nu pune date sensibile în payload\n- expirare scurtă (minute) + refresh token\n- fixezi algoritmii acceptați (respingi `alg: none`)\n- verifici `iss` și `aud`\n- stochează tokenul în siguranță (cookie `HttpOnly` + `Secure`, nu localStorage, dacă riști XSS).",
+    "interviewerNote": "Verifică dacă știe că payload-ul nu este criptat și riscurile uzuale.",
+    "followUps": [
+      "De ce un JWT nu este criptat?",
+      "HS256 vs RS256?"
+    ]
+  },
+  {
+    "id": "auth-security-2",
+    "text": "Ce este CORS, de ce există și cum îl configurezi în FastAPI?",
+    "category": "auth-security",
+    "difficulty": "easy",
+    "tags": [
+      "cors",
+      "browser",
+      "security"
+    ],
+    "answerMd": "CORS (Cross-Origin Resource Sharing) este un mecanism al **browserului** care permite unui site de pe o origine (schemă + domeniu + port) să apeleze un API de pe altă origine, doar dacă serverul o permite explicit prin headere. Se bazează pe **same-origin policy**.\n\nPentru cereri non-simple (metode ca PUT/DELETE, `Authorization`, `Content-Type: application/json`), browserul trimite mai întâi un **preflight** `OPTIONS`; serverul răspunde cu `Access-Control-Allow-Origin`, `-Methods`, `-Headers`.\n\n```python\nfrom fastapi.middleware.cors import CORSMiddleware\napp.add_middleware(\n    CORSMiddleware,\n    allow_origins=[\"https://app.exemplu.ro\"],\n    allow_credentials=True,\n    allow_methods=[\"*\"], allow_headers=[\"*\"],\n)\n```\n\nAtenție:\n- CORS nu este un mecanism de autentificare și nu protejează API-ul de curl sau alte servere\n- `allow_origins=[\"*\"]` nu poate fi combinat cu credențiale\n- lista de origini se restrânge în producție.",
+    "interviewerNote": "Greșeala frecventă este să creadă că CORS protejează serverul; caută clarificarea ei.",
+    "followUps": [
+      "De ce apare un request OPTIONS înainte de POST?"
+    ]
+  },
+  {
+    "id": "auth-security-3",
+    "text": "Ce sunt OAuth2, OpenID Connect și PKCE și cum se leagă între ele?",
+    "category": "auth-security",
+    "difficulty": "medium",
+    "tags": [
+      "oauth2",
+      "oidc",
+      "pkce"
+    ],
+    "answerMd": "**OAuth2** este un protocol de **autorizare delegată**: o aplicație primește un *access token* cu anumite scope-uri pentru a accesa resurse în numele utilizatorului, fără să-i vadă parola.\n\n**OpenID Connect (OIDC)** este un strat de **autentificare** peste OAuth2: adaugă un **ID token** (JWT cu identitatea utilizatorului), endpoint `userinfo` și scope-ul `openid`. OAuth2 răspunde la \"ce are voie aplicația să facă\", OIDC la \"cine este utilizatorul\".\n\n**PKCE** (Proof Key for Code Exchange) protejează fluxul *Authorization Code* pentru clienți publici (SPA, mobil), unde nu se poate păstra un secret:\n1. clientul generează un `code_verifier` aleator și trimite `code_challenge = SHA256(verifier)` la cererea de autorizare\n2. la schimbul codului pe token trimite `code_verifier`\n3. serverul verifică potrivirea; un cod interceptat devine inutil.\n\nRecomandare actuală: Authorization Code + PKCE pentru toți clienții; fluxurile Implicit și Password sunt depreciate.",
+    "interviewerNote": "Distincția autorizare vs autentificare și rolul concret al PKCE sunt cele urmărite.",
+    "followUps": [
+      "De ce nu mai folosim Implicit flow?",
+      "Ce diferență este între access token și ID token?"
+    ]
+  },
+  {
+    "id": "auth-security-4",
+    "text": "Care este diferența dintre RBAC și ABAC și când alegi fiecare?",
+    "category": "auth-security",
+    "difficulty": "medium",
+    "tags": [
+      "rbac",
+      "abac",
+      "authorization"
+    ],
+    "answerMd": "**RBAC** (Role-Based Access Control): permisiunile sunt legate de **roluri** (admin, editor, viewer), iar utilizatorii primesc roluri. Simplu de înțeles, de auditat și de implementat.\n\n**ABAC** (Attribute-Based): decizia se ia dintr-o politică ce evaluează **atribute** ale utilizatorului (departament, nivel), ale resursei (proprietar, clasificare), ale acțiunii și ale contextului (oră, IP). Exemplu: \"doctorul poate citi dosarul doar dacă pacientul este în secția lui\".\n\n- RBAC: structură organizațională stabilă, puține reguli; riscul este \"explozia de roluri\" când apar excepții.\n- ABAC: reguli fine, dinamice, multi-tenant; mai complex, necesită un motor de politici (OPA, Cedar) și testare atentă.\n- Practic se combină: roluri pentru acces grosier, atribute pentru verificarea per resursă (ex. `doc.owner_id == user.id`).\n\nLa RAG, filtrarea documentelor după permisiunile utilizatorului se aplică **la căutare** (filtre pe metadate), nu după ce LLM-ul a văzut textul.",
+    "interviewerNote": "Verifică dacă poate argumenta alegerea și vede legătura cu aplicații reale, inclusiv RAG.",
+    "followUps": [
+      "Cum previi scurgerea de documente restricționate într-un RAG?"
+    ]
+  },
+  {
+    "id": "auth-security-5",
+    "text": "Cum tratezi expirarea și revocarea tokenurilor: access token scurt, refresh token și logout cu JWT stateless?",
+    "category": "auth-security",
+    "difficulty": "hard",
+    "tags": [
+      "jwt",
+      "refresh-token",
+      "revocation",
+      "session"
+    ],
+    "answerMd": "Problema: un JWT valid rămâne valid până la `exp`, deci logout-ul sau compromiterea nu îl invalidează automat.\n\nSoluția uzuală:\n- **access token** scurt (5-15 min), purtat în `Authorization`\n- **refresh token** lung, opac sau JWT, păstrat server-side (hash în DB/Redis) și într-un cookie `HttpOnly`, `Secure`, `SameSite`\n- **rotație** la fiecare refresh: tokenul vechi devine invalid; dacă un refresh vechi este refolosit, se detectează furtul și se revocă toată familia de sesiuni\n- **logout/revocare**: ștergi refresh tokenul; pentru access token folosești o **denylist** în Redis cu `jti` și TTL = timpul rămas, sau `token_version` per utilizator verificat la cerere\n- schimbare de parolă sau rol: incrementezi versiunea pentru a invalida tot.\n\nCompromis: revocare imediată înseamnă o verificare de stare la fiecare cerere, deci pierzi o parte din avantajul \"stateless\". Alternativa este sesiune clasică server-side cu cookie.\n\nÎn FastAPI: `OAuth2PasswordBearer` extrage tokenul, iar o dependență îl decodează și încarcă utilizatorul.",
+    "interviewerNote": "Verifică înțelegerea limitelor reale ale JWT și a trade-off-ului între stateless și revocare.",
+    "followUps": [
+      "Când ai prefera sesiuni server-side?"
+    ]
+  },
+  {
+    "id": "data-infra-1",
+    "text": "Ce este SQLAlchemy și care este diferența dintre Core și ORM?",
+    "category": "data-infra",
+    "difficulty": "easy",
+    "tags": [
+      "sqlalchemy",
+      "orm",
+      "core"
+    ],
+    "answerMd": "SQLAlchemy este toolkit-ul SQL standard în Python, cu două straturi:\n\n- **Core**: construiești interogări SQL programatic (`select(table).where(...)`), lucrezi cu `Table`, `Connection` și rânduri; controlul asupra SQL-ului este explicit, bun pentru raportări, bulk și performanță.\n- **ORM**: mapezi clase Python pe tabele (`DeclarativeBase`), lucrezi cu obiecte, relații (`relationship`) și o **Session** care implementează *unit of work* și *identity map*; mai productiv pentru logică de domeniu.\n\nORM este construit peste Core, deci pot fi amestecate. Stil modern (2.0):\n\n```python\nclass User(Base):\n    __tablename__ = \"users\"\n    id: Mapped[int] = mapped_column(primary_key=True)\n    email: Mapped[str] = mapped_column(unique=True)\n\nwith Session(engine) as s:\n    user = s.scalars(select(User).where(User.email == e)).first()\n```\n\nRămân importante: pool de conexiuni, tranzacții explicite și evitarea problemei N+1 cu `selectinload`/`joinedload`.",
+    "interviewerNote": "Verifică dacă știe când ORM-ul ajută și când Core este mai potrivit.",
+    "followUps": [
+      "Ce este problema N+1 și cum o rezolvi?"
+    ]
+  },
+  {
+    "id": "data-infra-2",
+    "text": "Ce este Alembic și cum gestionezi migrațiile de schemă în siguranță?",
+    "category": "data-infra",
+    "difficulty": "easy",
+    "tags": [
+      "alembic",
+      "migrations",
+      "database"
+    ],
+    "answerMd": "Alembic este instrumentul de **migrații** pentru SQLAlchemy: ține schema bazei de date versionată în scripturi (revizii) aplicabile înainte și înapoi.\n\nComenzi de bază:\n- `alembic revision --autogenerate -m \"add orders\"` (compară modelele cu DB-ul; **verifică manual** rezultatul, nu detectează tot, de ex. redenumiri)\n- `alembic upgrade head` / `alembic downgrade -1`\n\nBune practici în producție:\n- migrațiile sunt în Git și rulate din CI/CD, nu manual\n- schimbări **expand/contract** pentru zero downtime: adaugi coloana nouă nullable, deploy cod care scrie în ambele, migrezi datele, apoi ștergi coloana veche într-un release ulterior\n- evită lock-uri lungi (index `CONCURRENTLY` în Postgres), backfill în batch-uri\n- testezi upgrade pe o copie a datelor și ai plan de rollback.",
+    "interviewerNote": "Verifică disciplina operațională la schimbări de schemă, nu doar comenzile.",
+    "followUps": [
+      "Cum adaugi o coloană NOT NULL pe un tabel mare fără downtime?"
+    ]
+  },
+  {
+    "id": "data-infra-3",
+    "text": "Ce este Redis și pentru ce îl folosești într-un backend?",
+    "category": "data-infra",
+    "difficulty": "medium",
+    "tags": [
+      "redis",
+      "cache",
+      "key-value"
+    ],
+    "answerMd": "Redis este un store **în memorie** de tip cheie-valoare cu structuri de date (string, hash, list, set, sorted set, stream), latență sub milisecundă și persistență opțională (RDB/AOF).\n\nUtilizări uzuale:\n- **cache** (pattern *cache-aside*: citești din cache, la miss iei din DB și scrii în cache cu **TTL**)\n- sesiuni și denylist de tokenuri\n- **rate limiting** (`INCR` + `EXPIRE`)\n- lock-uri distribuite, contoare, leaderboard (sorted set)\n- pub/sub și streamuri, cozi simple, cache semantic pentru LLM\n\nPuncte de atenție:\n- **invalidarea cache-ului** este partea grea: TTL, invalidare la scriere, protecție la *cache stampede*\n- memoria este limitată: politică de eviction (`allkeys-lru`)\n- execută comenzile pe un singur thread, deci operațiile lente (`KEYS *`) blochează tot; folosești `SCAN`\n- Redis nu este sursa de adevăr, decât dacă ai configurat explicit durabilitatea.",
+    "interviewerNote": "Caută experiență practică: nu doar 'cache', ci și invalidare și limite.",
+    "followUps": [
+      "Ce este cache stampede și cum îl previi?"
+    ]
+  },
+  {
+    "id": "data-infra-4",
+    "text": "Ce sunt DLQ și TTL în RabbitMQ și cum le folosești pentru mesaje eșuate?",
+    "category": "data-infra",
+    "difficulty": "medium",
+    "tags": [
+      "rabbitmq",
+      "dlq",
+      "ttl",
+      "messaging"
+    ],
+    "answerMd": "**Dead Letter Queue (DLQ)**: coadă în care ajung mesajele care nu pot fi procesate. În RabbitMQ un mesaj este \"dead-lettered\" când: este respins (`basic.nack`/`reject` cu `requeue=false`), expiră (TTL) sau coada depășește limita de lungime. Configurezi `x-dead-letter-exchange` (și opțional routing key) pe coada principală.\n\n**TTL**: timp de viață al mesajului (per mesaj sau per coadă, `x-message-ttl`) sau al cozii. La expirare mesajul este eliminat sau trimis în DLQ.\n\nPattern de retry cu întârziere: coadă de retry fără consumator, cu TTL (ex. 30 s) și DLX înapoi spre coada principală; după N încercări mesajul merge într-un DLQ final, analizat manual sau reprocesat. Contorizezi încercările într-un header.\n\nConsumatorul trebuie să fie **idempotent** (livrare at-least-once) și să confirme (`ack`) doar după procesare reușită, ca să evite pierderea sau blocarea cozii cu un \"poison message\".",
+    "interviewerNote": "Verifică înțelegerea fiabilității la cozi: retry, poison messages, idempotență.",
+    "followUps": [
+      "Ce este un poison message?"
+    ]
+  },
+  {
+    "id": "data-infra-5",
+    "text": "Cozi de mesaje (RabbitMQ) versus stream-uri (Kafka): diferențe și când alegi fiecare?",
+    "category": "data-infra",
+    "difficulty": "hard",
+    "tags": [
+      "rabbitmq",
+      "kafka",
+      "queues",
+      "streams"
+    ],
+    "answerMd": "**Coadă (RabbitMQ)**: broker \"inteligent\", mesajul este livrat unui consumator, confirmat (`ack`) și **șters**. Routing flexibil prin exchange-uri, prioritate, TTL, DLQ. Potrivit pentru **task-uri** și distribuirea muncii între workeri (competing consumers), cu latență mică.\n\n**Stream/log (Kafka, Redis Streams)**: un jurnal **append-only**, partiționat, cu retenție. Mesajele **nu se șterg la consum**; fiecare consumator ține un **offset** și poate **reciti** (replay). Ordinea este garantată doar în cadrul unei partiții (cheia de partiționare contează). Scalarea consumatorilor se face prin *consumer groups* limitați de numărul de partiții.\n\nAlegere:\n- joburi de fundal, RPC asincron, routing complex, per-mesaj retry: **coadă**\n- event streaming, mai mulți consumatori independenți pe aceleași date, replay, audit, debit foarte mare, procesare de stream: **stream**.\n\nAmbele oferă de obicei livrare **at-least-once**, deci consumatorii trebuie să fie idempotenți. Exactly-once real cere tranzacții sau deduplicare în aval.",
+    "interviewerNote": "Test de maturitate arhitecturală: model de consum, retenție și garanții de ordine.",
+    "followUps": [
+      "Cum garantezi ordinea mesajelor pentru un client?",
+      "De ce nu poți scala consumatorii peste numărul de partiții?"
+    ]
+  },
+  {
+    "id": "data-infra-6",
+    "text": "Cum gestionezi sesiunile SQLAlchemy într-o aplicație FastAPI async și cum eviți problema N+1 și blocajele?",
+    "category": "data-infra",
+    "difficulty": "hard",
+    "tags": [
+      "sqlalchemy",
+      "async",
+      "session",
+      "n-plus-1"
+    ],
+    "answerMd": "Model recomandat: **o sesiune per request**, injectată cu o dependență `yield` și închisă la final; engine-ul (cu pool de conexiuni) se creează o singură dată la startup.\n\n```python\nengine = create_async_engine(url, pool_size=10, pool_pre_ping=True)\nSessionLocal = async_sessionmaker(engine, expire_on_commit=False)\n\nasync def get_session():\n    async with SessionLocal() as s:\n        yield s\n```\n\nPuncte cheie:\n- cu driver async (`asyncpg`) folosești `AsyncSession` și `await`; un driver sincron într-un `async def` blochează loop-ul\n- **lazy loading nu merge în async** (aruncă `MissingGreenlet`): încarci explicit relațiile cu `selectinload` (colecții) sau `joinedload` (many-to-one); asta rezolvă și **N+1**, adică câte o interogare per rând copil\n- `expire_on_commit=False` evită reîncărcarea obiectelor după commit\n- sesiunea nu se partajează între task-uri concurente\n- tranzacții scurte, fără I/O extern în interiorul lor; dimensionezi pool-ul în raport cu workerii și limita conexiunilor din DB (sau folosești PgBouncer).",
+    "interviewerNote": "Verifică experiența reală cu ORM async și capcanele de producție.",
+    "followUps": [
+      "De ce apare MissingGreenlet?",
+      "Cum alegi pool_size?"
+    ]
+  }
+]

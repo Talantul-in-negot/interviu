@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useAppStore, useAllQuestions } from '../store/useAppStore';
+import { useAppStore, useAllQuestions, useDomain } from '../store/useAppStore';
 import { statusOf } from '../lib/scheduler';
 import { Card, PrimaryButton, SecondaryButton } from '../components/Shared';
 
@@ -26,6 +26,7 @@ function computeStreak(reviewLog: { at: string }[]): number {
 
 export function Home() {
   const allQuestions = useAllQuestions();
+  const domain = useDomain();
   const progressOf = useAppStore((s) => s.progressOf);
   const reviewLog = useAppStore((s) => s.reviewLog);
 
@@ -51,8 +52,8 @@ export function Home() {
         <div>
           <h1 className="text-2xl font-bold">Pregătește-te pentru interviul tehnic</h1>
           <p className="mt-1 text-mint-700 dark:text-mint-300">
-            {allQuestions.length} întrebări Java / Spring / SQL / Angular, cu răspunsuri
-            model și repetiție spațiată.
+            {allQuestions.length} întrebări de {domain.description}, cu răspunsuri model și
+            repetiție spațiată.
           </p>
         </div>
       </div>

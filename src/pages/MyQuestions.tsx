@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useAppStore } from '../store/useAppStore';
-import { CATEGORIES, CATEGORY_LABELS, type Category, type Difficulty, type Question } from '../data/types';
+import { useAppStore, useDomain } from '../store/useAppStore';
+import type { Category, Difficulty, Question } from '../data/types';
+import { DOMAIN_OF_CATEGORY } from '../data/domains';
 import { CategoryBadge, DifficultyBadge, Card, EmptyState, PrimaryButton, SecondaryButton, ErrorState } from '../components/Shared';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 
@@ -14,7 +15,7 @@ interface DraftState {
 
 const EMPTY_DRAFT: DraftState = {
   text: '',
-  category: 'oop',
+  category: '',
   difficulty: 'medium',
   tags: '',
   answerMd: '',
@@ -31,7 +32,9 @@ function toDraft(q: Question): DraftState {
 }
 
 export function MyQuestions() {
-  const customQuestions = useAppStore((s) => s.customQuestions);
+  const domain = useDomain();
+  const allCustom = useAppStore((s) => s.customQuestions);
+  const customQuestions = allCustom.filter((q) => DOMAIN_OF_CATEGORY[q.category] === domain.id);
   const addQuestion = useAppStore((s) => s.addQuestion);
   const updateQuestion = useAppStore((s) => s.updateQuestion);
   const deleteQuestion = useAppStore((s) => s.deleteQuestion);
@@ -43,7 +46,7 @@ export function MyQuestions() {
 
   function startNew() {
     setEditingId('new');
-    setDraft(EMPTY_DRAFT);
+    setDraft({ ...EMPTY_DRAFT, category: domain.categories[0].id });
     setPreview(false);
     setError(null);
   }
@@ -109,9 +112,9 @@ export function MyQuestions() {
                 value={draft.category}
                 onChange={(e) => setDraft({ ...draft, category: e.target.value as Category })}
               >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {CATEGORY_LABELS[c]}
+                {domain.categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
                   </option>
                 ))}
               </select>

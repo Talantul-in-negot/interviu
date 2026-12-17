@@ -5,7 +5,7 @@ inițiale ("dacă o cerință e ambiguă, alege cea mai simplă variantă rezona
 documenteaz-o și continuă").
 
 - **Sursa întrebărilor**: specificația inițială sugera categorii de tip LLM/RAG/Agenți,
-  dar `aplicatia_interviu.pdf` (singurul fișier prezent în folder la început) conține un
+  dar `docs/java/aplicatia_interviu.pdf` (singurul fișier prezent în folder la început) conține un
   set real, concret, de 59 de întrebări Java/Spring/SQL/Angular/AI-Python/Clean-Code,
   fiecare cu răspuns model și, adesea, nota intervievatorului. Am tratat PDF-ul ca sursă
   de adevăr pentru *conținut* și am derivat categoriile direct din secțiunile PDF-ului,

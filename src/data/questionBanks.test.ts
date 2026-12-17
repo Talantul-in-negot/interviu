@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { DOMAINS, DOMAIN_OF_CATEGORY } from './domains';
+import { seedQuestions } from '../store/useAppStore';
+
+describe('seed question banks', () => {
+  it('has unique ids', () => {
+    const ids = seedQuestions.map((q) => q.id);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+  });
+
+  it('only uses categories that belong to a domain', () => {
+    const unknown = seedQuestions.filter((q) => !DOMAIN_OF_CATEGORY[q.category]).map((q) => `${q.id}:${q.category}`);
+    expect(unknown).toEqual([]);
+  });
+
+  it('has complete, valid fields', () => {
+    for (const q of seedQuestions) {
+      expect(['easy', 'medium', 'hard'], q.id).toContain(q.difficulty);
+      expect(q.text.length, q.id).toBeGreaterThan(10);
+      expect(q.answerMd.length, q.id).toBeGreaterThan(30);
+      expect(Array.isArray(q.tags), q.id).toBe(true);
+    }
+  });
+
+  it('gives every domain questions at every difficulty', () => {
+    for (const d of DOMAINS) {
+      const qs = seedQuestions.filter((q) => DOMAIN_OF_CATEGORY[q.category] === d.id);
+      expect(qs.length, d.id).toBeGreaterThan(0);
+      for (const diff of ['easy', 'medium', 'hard']) {
+        expect(qs.some((q) => q.difficulty === diff), `${d.id}/${diff}`).toBe(true);
+      }
+    }
+  });
+});

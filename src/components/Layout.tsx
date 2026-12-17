@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useTheme } from '../hooks/useTheme';
+import { useAppStore } from '../store/useAppStore';
+import { DOMAINS, isDomainId } from '../data/domains';
 
 const NAV = [
   { to: '/', label: 'Acasă', end: true },
@@ -12,11 +14,31 @@ const NAV = [
   { to: '/settings', label: 'Setări' },
 ];
 
+function DomainSelect({ className = '' }: { className?: string }) {
+  const domain = useAppStore((s) => s.domain);
+  const setDomain = useAppStore((s) => s.setDomain);
+  return (
+    <select
+      aria-label="Domeniu"
+      value={domain}
+      onChange={(e) => isDomainId(e.target.value) && setDomain(e.target.value)}
+      className={`focus-ring rounded-full border border-mint-400 bg-white px-3 py-1.5 text-sm font-semibold text-mint-800 dark:border-mint-600 dark:bg-mint-900 dark:text-mint-100 ${className}`}
+    >
+      {DOMAINS.map((d) => (
+        <option key={d.id} value={d.id}>
+          {d.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 const THEME_ICON: Record<string, string> = { light: '☀️', dark: '🌙', system: '🖥️' };
 
 export function Layout() {
   const { theme, cycleTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
+  const domain = useAppStore((s) => s.domain);
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `focus-ring rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
@@ -36,6 +58,7 @@ export function Layout() {
       <header className="sticky top-0 z-30 border-b border-mint-200/70 bg-mint-50/90 backdrop-blur dark:border-mint-800 dark:bg-mint-950/90">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2">
           <span className="flex-1 text-lg font-bold tracking-tight sm:flex-none">InterviewPrep</span>
+          <DomainSelect className="hidden sm:block" />
           <nav aria-label="Navigare principală" className="ml-4 hidden flex-1 flex-wrap gap-1 sm:flex">
             {NAV.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end} className={linkClass}>
@@ -63,6 +86,9 @@ export function Layout() {
             {menuOpen ? '✕' : '☰'}
           </button>
         </div>
+        <div className="px-4 pb-2 sm:hidden">
+          <DomainSelect className="w-full" />
+        </div>
         {menuOpen && (
           <nav
             id="mobile-nav"
@@ -84,7 +110,7 @@ export function Layout() {
         )}
       </header>
       <main id="main-content" className="mx-auto max-w-5xl px-4 py-6">
-        <Outlet />
+        <Outlet key={domain} />
       </main>
     </div>
   );

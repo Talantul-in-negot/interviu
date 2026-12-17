@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useAppStore, useAllQuestions } from '../store/useAppStore';
+import { useAppStore, useAllQuestions, useDomain } from '../store/useAppStore';
 import { filterQuestions, allTags, type QuestionFilters } from '../lib/filter';
 import { statusOf, type CardStatus } from '../lib/scheduler';
-import { CATEGORIES, CATEGORY_LABELS, type Category, type Difficulty } from '../data/types';
+import type { Category, Difficulty } from '../data/types';
 import { CategoryBadge, DifficultyBadge, Card, EmptyState } from '../components/Shared';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 
@@ -16,6 +16,7 @@ const STATUS_LABEL: Record<CardStatus, string> = {
 
 export function Browse() {
   const allQuestions = useAllQuestions();
+  const domain = useDomain();
   const progressOf = useAppStore((s) => s.progressOf);
   const [filters, setFilters] = useState<QuestionFilters>({});
   const [openId, setOpenId] = useState<string | null>(null);
@@ -68,9 +69,9 @@ export function Browse() {
           onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value as Category | 'all' }))}
         >
           <option value="all">Toate categoriile</option>
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {CATEGORY_LABELS[c]}
+          {domain.categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
             </option>
           ))}
         </select>

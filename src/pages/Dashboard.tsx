@@ -25,9 +25,12 @@ function lastNDays(n: number): string[] {
 
 export function Dashboard() {
   const allQuestions = useAllQuestions();
-  const reviewLog = useAppStore((s) => s.reviewLog);
+  const allReviews = useAppStore((s) => s.reviewLog);
 
   const categoryOf = useMemo(() => new Map(allQuestions.map((q) => [q.id, q.category])), [allQuestions]);
+
+  const ids = useMemo(() => new Set(allQuestions.map((q) => q.id)), [allQuestions]);
+  const reviewLog = useMemo(() => allReviews.filter((r) => ids.has(r.questionId)), [allReviews, ids]);
 
   const reviewsByDay = useMemo(() => {
     const days = lastNDays(30);

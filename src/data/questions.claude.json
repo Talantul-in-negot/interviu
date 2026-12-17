@@ -1,0 +1,550 @@
+[
+  {
+    "id": "claude-models-api-1",
+    "text": "Cum alegi între familiile de modele Claude (Haiku, Sonnet, Opus, Fable) pentru un produs?",
+    "category": "claude-models-api",
+    "difficulty": "easy",
+    "tags": [
+      "models",
+      "model-selection",
+      "cost"
+    ],
+    "answerMd": "Aleg după raportul calitate / cost / latență al **sarcinii concrete**, măsurat pe un set de evaluare, nu după reflex.\n\n- **Haiku** – cel mai ieftin și mai rapid: clasificare, extracție, rutare, subagenți care citesc mult, volume mari.\n- **Sonnet** – echilibrul implicit pentru muncă de zi cu zi: coding, agenți, features multi-fișier.\n- **Opus** – probleme grele: debugging cu cauză neclară, decizii de arhitectură, schimbări critice.\n- **Fable** – cel mai capabil (și cel mai scump) model larg disponibil, pentru raționament foarte solicitant și sarcini agentice lungi; turele pot dura minute.\n\nPuncte de spus la interviu:\n- Pe lângă model există și **effort** (`low` … `max`): adesea modelul mai nou la effort mai mic egalează un model mai vechi la effort mare, deci încerc întâi asta înainte de o cascadă multi-model.\n- Costul se judecă **per sarcină finalizată**, nu per request: un model ieftin care are nevoie de mai multe ture nu e mai ieftin.\n- Caching-ul e per model, deci o cascadă de modele pierde reutilizarea cache-ului.\n- Capabilitățile exacte (context, output maxim) le iau live din Models API, nu din memorie.",
+    "interviewerNote": "Vrea să vadă că alegerea modelului e o decizie măsurată (eval, cost per task, effort), nu una de brand.",
+    "followUps": [
+      "Cum ai construi un experiment ca să decizi între Sonnet și Opus pentru un agent de coding?"
+    ]
+  },
+  {
+    "id": "claude-models-api-2",
+    "text": "Descrie structura unei cereri către Messages API a lui Claude.",
+    "category": "claude-models-api",
+    "difficulty": "easy",
+    "tags": [
+      "messages-api",
+      "system-prompt",
+      "roles"
+    ],
+    "answerMd": "Totul trece printr-un singur endpoint, `POST /v1/messages`; tool use, structured outputs, thinking sunt parametri ai acestuia, nu API-uri separate.\n\nCâmpuri principale:\n- `model` – id-ul modelului.\n- `max_tokens` – plafonul de output pentru acest răspuns (obligatoriu).\n- `system` – instrucțiunile operatorului (rol, reguli, context stabil).\n- `messages` – istoria conversației: listă de `{role, content}`, cu `user` și `assistant`; primul mesaj e `user`.\n- `content` poate fi string sau listă de **content blocks**: `text`, `image`, `document`, `tool_use`, `tool_result` etc.\n- opțional: `tools`, `thinking`, `output_config` (effort, format), `stream`.\n\n```python\nresp = client.messages.create(\n    model=\"claude-sonnet-5-5\", max_tokens=1024,\n    system=\"Ești un asistent concis.\",\n    messages=[{\"role\": \"user\", \"content\": \"Explică HTTP 429.\"}],\n)\n```\n\nImportant: API-ul e **stateless** – trimiți toată istoria la fiecare cerere. Răspunsul e tot o listă de content blocks, plus `stop_reason` și `usage` (tokeni input/output/cache).",
+    "interviewerNote": "Verifică familiaritatea practică cu API-ul: content blocks, statelessness, rolul system.",
+    "followUps": [
+      "Ce se întâmplă cu costul pe măsură ce conversația crește, dat fiind că API-ul e stateless?"
+    ]
+  },
+  {
+    "id": "claude-models-api-3",
+    "text": "Ce valori poate avea `stop_reason` și cum trebuie tratată fiecare?",
+    "category": "claude-models-api",
+    "difficulty": "easy",
+    "tags": [
+      "stop-reason",
+      "error-handling",
+      "messages-api"
+    ],
+    "answerMd": "`stop_reason` spune de ce s-a oprit generarea; codul robust **îl verifică înainte să citească conținutul**.\n\n| Valoare | Ce faci |\n|---|---|\n| `end_turn` | răspuns complet, îl folosești |\n| `max_tokens` | output tăiat – crești `max_tokens`/folosești streaming, nu tratezi textul ca final |\n| `stop_sequence` | s-a atins o secvență de oprire definită de tine |\n| `tool_use` | Claude cere un tool: execuți și trimiți `tool_result` |\n| `pause_turn` | tură lungă (ex. server tools) pusă pe pauză: retrimiți ca să continue |\n| `refusal` | refuz din motive de siguranță; detalii în `stop_details` |\n\nCapcane:\n- La `max_tokens` în mijlocul unui `tool_use`, input-ul tool-ului poate fi incomplet – nu-l execuți.\n- La `refusal` nu afișezi conținut parțial ca și cum ar fi răspuns valid; pe modelele noi poți configura fallback pe alt model.",
+    "interviewerNote": "Urmărește dacă candidatul tratează explicit cazurile de trunchiere și refuz, nu doar happy path-ul.",
+    "followUps": [
+      "De ce e periculos să execuți un tool când `stop_reason` este `max_tokens`?"
+    ]
+  },
+  {
+    "id": "claude-models-api-4",
+    "text": "Când și de ce folosești streaming cu Claude?",
+    "category": "claude-models-api",
+    "difficulty": "medium",
+    "tags": [
+      "streaming",
+      "sse",
+      "latency"
+    ],
+    "answerMd": "Folosesc streaming ori de câte ori răspunsul poate fi lung sau utilizatorul așteaptă în UI.\n\nDe ce:\n- **Latență percepută** – primul token apare repede, utilizatorul vede progresul (chat UI).\n- **Timeouts** – cererile cu output mare sau `max_tokens` foarte mare pot depăși timeout-ul HTTP; SDK-urile chiar cer streaming pentru valori foarte mari de `max_tokens`.\n- **Agenți** – poți afișa tool calls și progres pe măsură ce apar.\n\nCum funcționează: răspunsul vine ca Server-Sent Events (`message_start`, `content_block_start`, `content_block_delta`, `content_block_stop`, `message_delta` cu `stop_reason` și usage, `message_stop`).\n\nPractic: dacă nu am nevoie de evenimente individuale, folosesc helper-ul SDK (`stream.get_final_message()` / `finalMessage()`) ca să obțin mesajul complet fără să reasamblez manual delta-urile.\n\nAtenție la tool inputs streamate: JSON-ul parțial poate fi incomplet, deci îl validez înainte de execuție.",
+    "interviewerNote": "Vrea să audă atât motivul UX, cât și motivul tehnic (timeouts, output mare).",
+    "followUps": [
+      "Cum ai afișa progresul unui agent care face mai multe tool calls într-o tură?"
+    ]
+  },
+  {
+    "id": "claude-models-api-5",
+    "text": "Cum gestionezi o conversație sau un agent care se apropie de limita context window-ului?",
+    "category": "claude-models-api",
+    "difficulty": "hard",
+    "tags": [
+      "context-window",
+      "compaction",
+      "context-editing",
+      "memory"
+    ],
+    "answerMd": "Nu trunchiez orbește; aleg o strategie în funcție de ce informație trebuie păstrată.\n\nOpțiuni:\n- **Compaction** (server-side, beta) – când inputul atinge un prag, API-ul rezumă automat istoria mai veche și întoarce un bloc `compaction`. Critic: adaug înapoi tot `response.content`, nu doar textul, altfel pierd starea.\n- **Context editing** (beta) – **șterge** rezultate vechi de tool sau blocuri de thinking, fără rezumare. Bun pentru agenți unde output-urile vechi de tool (fișiere citite, căutări) nu mai contează.\n- **Memory tool / stocare externă** – agentul scrie note persistente și le recitește la nevoie, în loc să țină totul în context.\n- **Subagenți** – munca cu multă citire se face într-un context separat, iar agentul principal primește doar concluzia.\n- **RAG / retrieval** – aduc doar fragmentele relevante, nu documente întregi.\n\nCompromisuri: orice rezumare pierde detalii; orice editare a istoriei poate invalida prompt cache-ul (care e prefix match). De aceea prefer schimbări append-only și pun conținutul stabil la început.\n\nNu trunchiez silențios input de la utilizator – dacă nu încape, o spun și propun chunking sau rezumare.",
+    "interviewerNote": "Testează dacă știe diferența dintre rezumare, ștergere și memorie externă și impactul lor pe cache.",
+    "followUps": [
+      "Ce pierzi concret când folosești compaction față de context editing?"
+    ]
+  },
+  {
+    "id": "claude-models-api-6",
+    "text": "Ce tipuri de input multimodal acceptă Claude și cum le trimiți?",
+    "category": "claude-models-api",
+    "difficulty": "easy",
+    "tags": [
+      "multimodal",
+      "vision",
+      "pdf",
+      "files-api"
+    ],
+    "answerMd": "Claude acceptă, pe lângă text, **imagini** și **documente** (de ex. PDF), ca content blocks în mesajul `user`.\n\n- Imagine: `{\"type\": \"image\", \"source\": {\"type\": \"base64\" | \"url\", ...}}`.\n- PDF: `{\"type\": \"document\", \"source\": {\"type\": \"base64\", \"media_type\": \"application/pdf\", ...}}`, de obicei pus înaintea întrebării text.\n- **Files API** – încarci fișierul o dată, primești un `file_id` și îl refolosești în mai multe cereri fără re-upload.\n- **Citations** – activate pe document blocks, răspunsul vine cu referințe la pasajele citate (caractere sau pagini), util pentru grounding și audit.\n\nBune practici:\n- Pune documentul înaintea întrebării.\n- Pentru documente mari repetate, combină cu prompt caching.\n- Nu trunchia documentul în tăcere dacă e prea mare; împarte-l sau rezumă-l explicit.",
+    "interviewerNote": "Verifică dacă știe că imaginile/PDF-urile sunt content blocks și cunoaște Files API și citations.",
+    "followUps": [
+      "Cum ai folosi citations ca să reduci halucinațiile într-un asistent pe documente juridice?"
+    ]
+  },
+  {
+    "id": "claude-tool-use-1",
+    "text": "Explică pașii buclei de tool use cu Claude.",
+    "category": "claude-tool-use",
+    "difficulty": "easy",
+    "tags": [
+      "tool-use",
+      "agent-loop",
+      "function-calling"
+    ],
+    "answerMd": "Tool use e o buclă între aplicația ta și model; **Claude nu execută tool-urile client**, doar cere să fie apelate.\n\n1. Trimiți cererea cu `tools`: fiecare are `name`, `description`, `input_schema` (JSON Schema).\n2. Dacă modelul vrea un tool, răspunsul are `stop_reason: \"tool_use\"` și unul sau mai multe blocuri `tool_use` (`id`, `name`, `input`).\n3. Aplicația execută funcția.\n4. Adaugi în `messages` răspunsul asistentului (întreg) și un mesaj `user` cu blocuri `tool_result` care referă `tool_use_id`.\n5. Repeți până când `stop_reason` e `end_turn`.\n\n```python\nwhile resp.stop_reason == \"tool_use\":\n    results = [run(b) for b in resp.content if b.type == \"tool_use\"]\n    messages += [{\"role\": \"assistant\", \"content\": resp.content},\n                 {\"role\": \"user\", \"content\": results}]\n    resp = client.messages.create(model=M, max_tokens=4096, tools=tools, messages=messages)\n```\n\nPune mereu o limită de iterații și tratează erorile tool-urilor cu `is_error: true`.",
+    "interviewerNote": "Vrea să vadă că înțelege cine execută ce și cum se leagă `tool_use_id` de `tool_result`.",
+    "followUps": [
+      "Ce faci dacă un tool aruncă excepție?"
+    ]
+  },
+  {
+    "id": "claude-tool-use-2",
+    "text": "Ce face o definiție de tool să fie bună pentru Claude?",
+    "category": "claude-tool-use",
+    "difficulty": "medium",
+    "tags": [
+      "tool-design",
+      "json-schema",
+      "strict"
+    ],
+    "answerMd": "Descrierea tool-ului este practic un prompt: modelul decide **când** și **cum** să-l folosească pe baza ei.\n\n- **Descriere prescriptivă**: nu doar ce face, ci când să fie apelat (\"Apelează când utilizatorul întreabă de prețuri curente\"). Pe modelele recente, condițiile de declanșare cresc vizibil rata de apel corect.\n- **Descrieri pe fiecare proprietate**, cu formate și exemple (\"oraș și țară, ex. Cluj, RO\").\n- **Schema strânsă**: `enum` pentru valori fixe, `required`, tipuri precise.\n- **`strict: true`** pe definiția tool-ului (cu `additionalProperties: false`) garantează că `input` respectă schema exact.\n- **Puține tool-uri, bine delimitate** – suprapunerile duc la alegeri greșite; consolidează operații înrudite.\n- **Rezultate utile**: întoarce text compact și informativ, inclusiv erori clare pe care modelul le poate corecta.\n- Parsează mereu `input` ca JSON, nu face string matching pe el.",
+    "interviewerNote": "Caută conștientizarea că descrierile tool-urilor sunt prompt engineering și că schema poate fi impusă strict.",
+    "followUps": [
+      "Cum ai gestiona un catalog de 200 de tool-uri?"
+    ]
+  },
+  {
+    "id": "claude-tool-use-3",
+    "text": "Cum gestionezi apelurile paralele de tool-uri și erorile lor?",
+    "category": "claude-tool-use",
+    "difficulty": "medium",
+    "tags": [
+      "parallel-tools",
+      "error-handling",
+      "tool-result"
+    ],
+    "answerMd": "Claude poate cere **mai multe tool calls într-un singur mesaj** (comportament implicit).\n\nReguli:\n- Execută-le concurent (dacă sunt independente), apoi întoarce **toate** `tool_result`-urile într-un **singur** mesaj `user`. Dacă le împarți în mai multe mesaje, modelul învață din istorie să nu mai facă apeluri paralele.\n- Fiecare `tool_use` trebuie să primească un `tool_result` cu `tool_use_id` corespunzător – nu omite niciunul.\n- Pentru un eșec: `{\"type\": \"tool_result\", \"tool_use_id\": ..., \"content\": \"mesaj de eroare clar\", \"is_error\": true}`. Modelul de obicei încearcă altă abordare sau cere clarificări.\n- Dacă vrei maximum un tool per răspuns (de ex. operații cu efecte secundare ordonate), folosești `disable_parallel_tool_use: true` în `tool_choice`.\n\nMesajele de eroare trebuie să fie acționabile (\"parametrul `date` trebuie să fie YYYY-MM-DD\"), nu stack trace-uri brute.",
+    "interviewerNote": "Verifică detaliul practic că rezultatele paralele merg împreună și că erorile se întorc, nu se ascund.",
+    "followUps": [
+      "Când ai dezactiva apelurile paralele?"
+    ]
+  },
+  {
+    "id": "claude-tool-use-4",
+    "text": "Cum obții output JSON garantat valid de la Claude și ce s-a schimbat în abordare pe modelele recente?",
+    "category": "claude-tool-use",
+    "difficulty": "hard",
+    "tags": [
+      "structured-outputs",
+      "json",
+      "tool-choice"
+    ],
+    "answerMd": "Folosesc **structured outputs**, nu doar instrucțiuni în prompt.\n\nVariante:\n- **`output_config.format`** cu JSON Schema – constrânge formatul răspunsului final. În SDK, `messages.parse()` validează automat împotriva schemei (Pydantic/Zod). Vechiul parametru `output_format` e deprecated.\n- **`strict: true` pe tool** – garantează că argumentele unui tool call respectă schema.\n- Doar prompt + parsare – funcționează des, dar fără garanție; necesită retry la eșec.\n\nCe s-a schimbat:\n- Pe modelele recente, **assistant prefill** (să începi tu răspunsul cu `{`) întoarce eroare 400; se folosește structured outputs sau instrucțiuni în system prompt.\n- Pe cele mai noi modele (ex. Opus 5.5, Sonnet 5.5, Fable 5.2), **forțarea unui tool** cu `tool_choice` `any`/`tool` dă 400. Truc-ul vechi „forțez un tool doar ca să primesc JSON” se înlocuiește cu `output_config.format`, sau cu `auto` + `strict: true` + instrucțiune explicită.\n\nChiar și cu schema garantată, validez semantica (valori plauzibile, câmpuri goale), pentru că validitatea sintactică nu înseamnă corectitudine.",
+    "interviewerNote": "Diferențiază candidații care știu mecanismele actuale de cei care repetă trucuri vechi (prefill, forced tool).",
+    "followUps": [
+      "Ce compromisuri are constrângerea formatului asupra calității raționamentului?"
+    ]
+  },
+  {
+    "id": "claude-tool-use-5",
+    "text": "Care e diferența dintre client tools și server tools la Claude și cum gestionezi multe tool-uri?",
+    "category": "claude-tool-use",
+    "difficulty": "hard",
+    "tags": [
+      "server-tools",
+      "web-search",
+      "code-execution",
+      "tool-search"
+    ],
+    "answerMd": "**Client tools** (definite de tine) sunt executate de aplicația ta: Claude doar emite `tool_use`. **Server tools** (web search, web fetch, code execution) rulează pe infrastructura Anthropic: le declari în `tools`, iar rezultatele apar direct în același răspuns, fără buclă pe partea ta.\n\nParticularități server tools:\n- O tură lungă poate întoarce `stop_reason: \"pause_turn\"`; retrimiți conversația ca să continue.\n- Erorile nu aruncă excepții HTTP: vin ca blocuri de rezultat cu un obiect de eroare (de ex. `max_uses_exceeded`), deci le verifici explicit.\n- Opțiuni de control: `max_uses`, `allowed_domains`/`blocked_domains`.\n\nMulte tool-uri (zeci–sute):\n- Definițiile consumă context și cresc riscul de alegeri greșite.\n- **Tool search**: marchezi tool-urile cu `defer_loading: true`, iar modelul folosește un tool de căutare ca să încarce doar ce îi trebuie. Măcar un tool trebuie să rămână non-deferred.\n- **Programmatic tool calling**: Claude poate apela tool-urile tale din interiorul code execution, procesând rezultate mari în cod în loc să le aducă în context.\n- Alternativ: consolidare de tool-uri sau MCP servers separate pe domenii.",
+    "interviewerNote": "Urmărește dacă înțelege unde rulează fiecare tip și problemele de scalare ale catalogului de tool-uri.",
+    "followUps": [
+      "Când ai prefera un singur tool `bash` față de multe tool-uri dedicate?"
+    ]
+  },
+  {
+    "id": "claude-tool-use-6",
+    "text": "Tool Runner din SDK sau buclă manuală de tool use – când alegi fiecare?",
+    "category": "claude-tool-use",
+    "difficulty": "medium",
+    "tags": [
+      "tool-runner",
+      "agent-loop",
+      "sdk"
+    ],
+    "answerMd": "**Tool Runner** (beta în SDK-ul Anthropic, ex. `client.beta.messages.tool_runner` cu `@beta_tool` în Python sau `betaZodTool` în TypeScript) scrie bucla pentru tine: apelează API-ul, execută funcțiile, adaugă rezultatele și repetă până la final. Are hook-uri per tură pentru interceptarea erorilor, modificarea rezultatelor, retry-uri, streaming.\n\n**Bucla manuală** (`while stop_reason == \"tool_use\"`) îți dă control total.\n\nAleg bucla manuală când am nevoie de:\n- **human-in-the-loop** – aprobare înainte de acțiuni cu efecte;\n- logging/audit custom, execuție condiționată;\n- un flux de control pe care hook-urile nu-l acoperă, sau fără dependență de beta.\n\nAleg Tool Runner când vreau un agent simplu peste tool-urile mele, fără boilerplate.\n\nAtenție: Tool Runner **nu** e Claude Agent SDK. Tool Runner rulează doar tool-urile definite de tine; Agent SDK e harness-ul Claude Code cu tool-uri built-in (fișiere, bash, căutare).",
+    "interviewerNote": "Vrea să vadă că știe compromisul control vs. comoditate și nu confundă Tool Runner cu Agent SDK.",
+    "followUps": []
+  },
+  {
+    "id": "claude-prompting-1",
+    "text": "Care sunt principiile de bază de prompting pentru Claude?",
+    "category": "claude-prompting",
+    "difficulty": "easy",
+    "tags": [
+      "prompt-engineering",
+      "system-prompt",
+      "xml-tags"
+    ],
+    "answerMd": "Tratez promptul ca pe un brief pentru un coleg nou și foarte capabil, care nu are contextul meu.\n\n- **Claritate și context**: spune ce vrei, pentru cine, ce înseamnă „gata”. Explică *de ce* o regulă există – modelul generalizează mai bine din motiv decât din ordin.\n- **Rol și reguli stabile în `system`**, sarcina concretă în mesajul `user`.\n- **Structură cu XML tags** (`<document>`, `<instructions>`, `<example>`) ca să separi clar datele de instrucțiuni.\n- **Exemple (few-shot)** variate și relevante când formatul sau stilul contează.\n- **Format de output explicit**; pentru JSON garantat, structured outputs.\n- **Lasă loc de „nu știu”** ca să reduci halucinațiile.\n- **Iterează pe un set de evaluare**, nu pe un singur exemplu.\n\nEvit sublinierile agresive (MAJUSCULE, „CRITIC”, „NICIODATĂ”) – pe modelele recente duc des la comportament excesiv.",
+    "interviewerNote": "Verifică dacă are un model mental sănătos de prompting, nu o listă de trucuri magice.",
+    "followUps": [
+      "De ce explicarea motivului unei reguli ajută modelul?"
+    ]
+  },
+  {
+    "id": "claude-prompting-2",
+    "text": "Ce este extended (adaptive) thinking la Claude și cum îl controlezi?",
+    "category": "claude-prompting",
+    "difficulty": "medium",
+    "tags": [
+      "extended-thinking",
+      "adaptive-thinking",
+      "effort"
+    ],
+    "answerMd": "Thinking înseamnă că modelul raționează înainte de răspunsul final, în blocuri `thinking` separate de text.\n\nPe modelele actuale:\n- **Adaptive thinking** (`thinking: {type: \"adaptive\"}`) – modelul decide singur cât să gândească. Pe mai multe modele recente e activ implicit; pe unele nici nu poate fi dezactivat.\n- Vechiul **`budget_tokens`** (buget fix de tokeni de gândire) e deprecated sau respins cu 400 pe modelele noi.\n- Adâncimea se controlează cu **`output_config.effort`**: `low`, `medium`, `high`, `xhigh`, `max`. Effort mai mic = mai puțini tokeni, mai puține tool calls, răspunsuri mai scurte.\n- **`display`**: `\"summarized\"` întoarce un rezumat lizibil; `\"omitted\"` (implicit pe multe modele noi) lasă textul gol. Raționamentul brut nu e expus niciodată. Thinking-ul e facturat la fel indiferent de display.\n\nBune practici:\n- Effort mare pentru coding și sarcini agentice lungi; mic pentru chat, clasificare, subagenți.\n- Blocurile thinking se trimit înapoi neschimbate în istoria conversației.\n- Dacă afișezi raționamentul în UI, setezi explicit `summarized`, altfel apare ca o pauză lungă.",
+    "interviewerNote": "Testează dacă e la curent cu trecerea de la bugete fixe la adaptive thinking + effort.",
+    "followUps": [
+      "Cum ai alege nivelul de effort pentru un endpoint de clasificare cu volum mare?"
+    ]
+  },
+  {
+    "id": "claude-prompting-3",
+    "text": "Cum structurezi un prompt care conține documente lungi și exemple?",
+    "category": "claude-prompting",
+    "difficulty": "easy",
+    "tags": [
+      "long-context",
+      "few-shot",
+      "xml-tags"
+    ],
+    "answerMd": "Separ clar datele, instrucțiunile și exemplele, iar documentele lungi le pun **la început**, cu întrebarea la final.\n\n```text\n<documents>\n  <document index=\"1\"><source>contract.pdf</source><content>...</content></document>\n</documents>\n\n<examples>\n  <example>...input → output dorit...</example>\n</examples>\n\n<instructions>\nRăspunde doar pe baza documentelor. Citează pasajul relevant.\n</instructions>\n\nÎntrebare: ...\n```\n\nDe ce:\n- Întrebarea la final, după context lung, tinde să dea răspunsuri mai bune.\n- Tag-urile XML fac ușor de referit („folosind <documents>”) și reduc confuzia dintre date și instrucțiuni (și riscul de prompt injection din documente).\n- Exemplele trebuie să fie diverse, altfel modelul copiază detalii accidentale.\n- Partea stabilă (documente, exemple) la început se potrivește și cu prompt caching, care e prefix match.\n\nPentru întrebări pe documente lungi, cer modelului să extragă întâi citatele relevante, apoi să răspundă.",
+    "interviewerNote": "Caută cunoașterea practică a ordinii conținutului și a separării date/instrucțiuni.",
+    "followUps": []
+  },
+  {
+    "id": "claude-prompting-4",
+    "text": "Migrezi o aplicație de pe un model Claude mai vechi pe unul nou. Ce verifici la prompturi?",
+    "category": "claude-prompting",
+    "difficulty": "hard",
+    "tags": [
+      "model-migration",
+      "prompt-audit",
+      "prefill"
+    ],
+    "answerMd": "Prompturile scrise pentru modele vechi sunt deseori **prea prescriptive** pentru cele noi și pot reduce calitatea – migrarea include și auditul promptului, nu doar schimbarea `model`.\n\nCe verific:\n- **Sublinieri agresive** („TREBUIE”, „ÎNTOTDEAUNA” în majuscule) adăugate ca modelul vechi să asculte; pe modele noi produc supra-reacție. Le reformulez calm, cu motivul.\n- **Instrucțiuni pas-cu-pas rigide** pentru lucruri pe care modelul nou le face bine singur.\n- **Prefill** pe ultimul mesaj `assistant` – dă 400 pe modelele recente; îl înlocuiesc cu structured outputs sau instrucțiuni în system.\n- Parametri respinși: `budget_tokens`, `temperature`/`top_p`, forced `tool_choice` pe unele modele.\n- **Effort**: defaulturile diferă între modele; re-calibrez, nu presupun.\n- **Tokenizer**: numărul de tokeni poate diferi între generații – re-măsor cu token counting costul și limitele.\n- Descrieri de tool-uri: modelele noi pot fi mai conservatoare în a apela tool-uri, deci adaug condiții de declanșare.\n\nȘi cel mai important: rulez **același set de eval** înainte și după, ca decizia să fie bazată pe măsurători.",
+    "interviewerNote": "Vrea să vadă că migrarea e tratată ca schimbare de comportament verificată prin eval, nu ca find-and-replace.",
+    "followUps": [
+      "Cum ai detecta o regresie subtilă de stil după migrare?"
+    ]
+  },
+  {
+    "id": "claude-prompting-5",
+    "text": "Ce tehnici folosești ca să reduci halucinațiile lui Claude într-o aplicație pe documente?",
+    "category": "claude-prompting",
+    "difficulty": "hard",
+    "tags": [
+      "hallucination",
+      "grounding",
+      "citations"
+    ],
+    "answerMd": "Combin măsuri de prompt, de API și de evaluare; niciuna singură nu ajunge.\n\nPrompt:\n- Permit explicit răspunsul „nu găsesc informația în documente”.\n- Cer răspuns **doar pe baza contextului furnizat**.\n- Cer întâi **extragerea citatelor** relevante, apoi răspunsul bazat pe ele; dacă nu există citat, retrag afirmația.\n\nAPI:\n- **Citations** pe document blocks – fiecare afirmație vine cu pasajul sursă, verificabil.\n- Retrieval de calitate (RAG): contextul greșit sau lipsă e cauza principală.\n- Effort / thinking mai mare pentru întrebări cu raționament multi-pas.\n\nVerificare:\n- Pas de self-check sau un al doilea apel (LLM-as-judge) care confirmă că fiecare afirmație e susținută de surse.\n- Set de eval cu întrebări fără răspuns în documente, ca să măsor rata de abstinență corectă.\n\nCompromis: prea multă constrângere crește refuzurile inutile, deci măsor ambele direcții.",
+    "interviewerNote": "Urmărește o abordare stratificată (prompt + citations + eval), nu doar „îi spun să nu inventeze”.",
+    "followUps": [
+      "Cum măsori rata de halucinație în producție?"
+    ]
+  },
+  {
+    "id": "claude-cost-perf-1",
+    "text": "Ce este prompt caching la Claude și cum funcționează?",
+    "category": "claude-cost-perf",
+    "difficulty": "easy",
+    "tags": [
+      "prompt-caching",
+      "cache-control",
+      "prefix"
+    ],
+    "answerMd": "Prompt caching reutilizează procesarea unui **prefix** de prompt identic între cereri, reducând costul și latența (time to first token).\n\nMecanica:\n- Este un **prefix match**: ordinea de randare e `tools` → `system` → `messages`. Orice byte schimbat invalidează tot ce urmează după el.\n- Marchezi puncte de cache cu `cache_control: {type: \"ephemeral\"}` pe blocuri (maxim 4 breakpoints) sau folosești caching automat la nivel de cerere.\n- TTL implicit 5 minute, reîmprospătat la fiecare citire; există și TTL de 1 oră.\n- Sub o lungime minimă de prefix (dependentă de model) nu se face cache – fără eroare.\n\nVerificare: `usage.cache_creation_input_tokens` (scris în cache) și `usage.cache_read_input_tokens` (citit din cache). Dacă citirile rămân zero la cereri repetate, ceva invalidează prefixul.\n\nRegula de design: conținutul stabil (system prompt, tool-uri, documente) la început, cel variabil (întrebarea, timestamp-uri) la final.",
+    "interviewerNote": "Verifică înțelegerea că e prefix match și ordinea tools → system → messages.",
+    "followUps": [
+      "Unde ai pune data curentă într-un system prompt cache-uit?"
+    ]
+  },
+  {
+    "id": "claude-cost-perf-2",
+    "text": "Când merită prompt caching și cum alegi între TTL de 5 minute și de 1 oră?",
+    "category": "claude-cost-perf",
+    "difficulty": "medium",
+    "tags": [
+      "prompt-caching",
+      "ttl",
+      "cost"
+    ],
+    "answerMd": "Caching-ul merită când același prefix mare e citit de **mai multe ori în fereastra TTL**.\n\nEconomia (ordine de mărime):\n- **Scrierea** în cache costă ceva mai mult decât input normal (~1,25× pentru TTL de 5 minute; ~2× pentru 1 oră).\n- **Citirea** costă o fracțiune (~0,1× din input).\n- Deci, la TTL de 5 minute, o singură reutilizare aduce deja câștig.\n\nAlegerea TTL:\n- Trafic continuu / agent loops cu ture rapide (sub 5 minute între cereri) → **5 minute**; fiecare cerere reîmprospătează cache-ul, e strict mai ieftin.\n- Pauze de 5–60 minute (utilizator care revine după 20 de minute, sarcini lungi între citiri) → **1 oră**; e singura zonă unde scrierea mai scumpă se amortizează.\n\nNu merită: prompturi sub pragul minim, prefixe unice per cerere, pre-warming speculativ pe multe prefixe care nu vor fi citite.\n\nValidez în producție cu `cache_read_input_tokens` și costul per sarcină.",
+    "interviewerNote": "Caută raționament economic (write premium vs read discount vs pattern de trafic), nu doar „cache-ul e ieftin”.",
+    "followUps": [
+      "Cum ai „încălzi” cache-ul înainte de un vârf de trafic?"
+    ]
+  },
+  {
+    "id": "claude-cost-perf-3",
+    "text": "Ce este Message Batches API și când îl folosești?",
+    "category": "claude-cost-perf",
+    "difficulty": "medium",
+    "tags": [
+      "message-batches",
+      "async",
+      "cost"
+    ],
+    "answerMd": "Message Batches API (`POST /v1/messages/batches`) procesează cereri Messages **asincron, la 50% din prețul standard**.\n\nCaracteristici:\n- Până la 100.000 de cereri sau 256 MB per batch.\n- Majoritatea batch-urilor se termină în mai puțin de o oră; maximum 24 de ore.\n- Fiecare cerere are un `custom_id`; rezultatele vin **în orice ordine**, deci le mapezi după `custom_id`, nu după poziție.\n- Fiecare rezultat are tip: `succeeded`, `errored`, `canceled`, `expired` – pe cele eșuate/expirate le retrimiți.\n- Flux: creezi batch-ul → faci polling până la `processing_status == \"ended\"` → citești rezultatele.\n\nCând îl folosesc: sarcini fără cerință de latență – evaluări offline, clasificare/extracție pe volume mari, generare de date, rapoarte de noapte.\n\nNu îl folosesc pentru: chat interactiv, agenți care au nevoie de răspuns imediat.\n\nSe combină bine cu prompt caching când cererile au un prefix comun.",
+    "interviewerNote": "Verifică dacă știe compromisul latență vs. cost și detaliul practic al ordinii rezultatelor.",
+    "followUps": [
+      "Cum ai rula o evaluare pe 50.000 de exemple cât mai ieftin?"
+    ]
+  },
+  {
+    "id": "claude-cost-perf-4",
+    "text": "Rata de cache hit e aproape zero deși prompturile par identice. Cum depanezi?",
+    "category": "claude-cost-perf",
+    "difficulty": "hard",
+    "tags": [
+      "prompt-caching",
+      "cache-invalidation",
+      "debugging"
+    ],
+    "answerMd": "Caut un **invalidator silențios** în prefix – orice byte diferit înaintea breakpoint-ului anulează cache-ul.\n\nSuspecți uzuali:\n- `datetime.now()`, UUID-uri sau ID-uri de request în system prompt.\n- JSON serializat cu ordine nedeterministă a cheilor.\n- Setul sau ordinea tool-urilor variază între cereri (tool-urile sunt primele în prefix).\n- Schimbarea modelului – cache-ul e per model, deci o cascadă de modele nu reutilizează cache-ul.\n- Schimbarea parametrilor care afectează prefixul (de ex. effort la nivel de cerere mid-conversation, thinking).\n- Editarea istoriei (rescrierea mesajelor vechi) în loc de append-only.\n- Prefix sub lungimea minimă cache-uibilă pentru model.\n- Pauze în trafic mai lungi decât TTL-ul.\n\nPași:\n1. Loghez `cache_creation_input_tokens` și `cache_read_input_tokens` pe fiecare cerere.\n2. Fac diff pe body-urile a două cereri consecutive până la breakpoint.\n3. Mut conținutul volatil după ultimul breakpoint; pentru instrucțiuni noi la mijlocul conversației folosesc, pe modelele care suportă, mesaje `system` în `messages` în loc să modific `system` de sus.",
+    "interviewerNote": "Testează gândirea de debugging sistematic și cunoașterea cauzelor concrete de invalidare.",
+    "followUps": [
+      "Cum ai proiecta un agent astfel încât cache-ul să rămână valid pe toată durata sesiunii?"
+    ]
+  },
+  {
+    "id": "claude-cost-perf-5",
+    "text": "Cum estimezi corect numărul de tokeni și costul unei cereri către Claude?",
+    "category": "claude-cost-perf",
+    "difficulty": "easy",
+    "tags": [
+      "token-counting",
+      "tokenizer",
+      "cost-estimation"
+    ],
+    "answerMd": "Folosesc endpoint-ul de **token counting** (`POST /v1/messages/count_tokens` / `client.messages.count_tokens`) cu aceleași `model`, `system`, `messages` și `tools` ca cererea reală.\n\nDe ce nu un tokenizer generic (ex. `tiktoken`): e al altui furnizor, iar Claude își poate schimba tokenizer-ul între generații – același text poate da un număr diferit de tokeni pe modele diferite. Tool-urile, imaginile și documentele contribuie și ele la input.\n\nPentru cost:\n- input normal + scrieri în cache + citiri din cache + output (inclusiv thinking) – fiecare cu prețul lui;\n- citesc valorile reale din `response.usage` și le loghez;\n- calculez **cost per sarcină finalizată**, incluzând retry-urile și turele de agent.\n\nPrețurile exacte le iau din pagina oficială de pricing, nu le hardcodez din memorie.",
+    "interviewerNote": "Verifică dacă evită estimări cu tokenizere străine și gândește în cost per task.",
+    "followUps": [
+      "De ce costul unui agent crește mai repede decât liniar cu numărul de ture?"
+    ]
+  },
+  {
+    "id": "claude-cost-perf-6",
+    "text": "Un utilizator spune că aplicația bazată pe Claude e prea lentă. Ce pârghii de latență ai?",
+    "category": "claude-cost-perf",
+    "difficulty": "hard",
+    "tags": [
+      "latency",
+      "performance",
+      "optimization"
+    ],
+    "answerMd": "Întâi măsor **unde** se pierde timpul: time to first token, durata output-ului, numărul de ture de agent, latența tool-urilor.\n\nPârghii, aproximativ de la gratuit la compromis:\n- **Streaming** – nu scade timpul total, dar scade drastic latența percepută.\n- **Prompt caching** – reduce time to first token pentru prefixe lungi.\n- **Output mai scurt** – instrucțiuni de lungime, `max_tokens` potrivit; tokenii de output domină timpul.\n- **Effort mai mic** pe rutele simple – mai puțin thinking, mai puține tool calls.\n- **Paralelism** – tool calls paralele, cereri independente concurente, subagenți.\n- **Tool-uri mai rapide** – adesea latența e în codul tău, nu în model.\n- **Model mai mic** (Haiku/Sonnet) pe sub-sarcini simple.\n- **Fast mode** (unde e disponibil) – același model, output mai rapid, la preț mai mare.\n\nOrice schimbare o validez pe un set de eval: o variantă mai rapidă care scade calitatea sau necesită mai multe ture nu e un câștig.",
+    "interviewerNote": "Urmărește dacă măsoară înainte să optimizeze și dacă știe compromisurile fiecărei pârghii.",
+    "followUps": [
+      "Ce diferență e între latența percepută și latența reală și cum le măsori?"
+    ]
+  },
+  {
+    "id": "claude-agents-1",
+    "text": "Când construiești un agent cu Claude și când ajunge un workflow sau un singur apel?",
+    "category": "claude-agents",
+    "difficulty": "easy",
+    "tags": [
+      "agents",
+      "workflows",
+      "architecture"
+    ],
+    "answerMd": "Încep cu cea mai simplă soluție care funcționează: un singur apel, apoi workflow (pași orchestrați de cod), abia apoi agent.\n\nUn **agent** (modelul își alege singur tool calls pe mai multe ture) se justifică doar dacă toate sunt adevărate:\n- **Complexitate** – sarcina e multi-pas și greu de specificat dinainte („transformă design doc-ul în PR”, nu „extrage titlul din PDF”).\n- **Valoare** – rezultatul justifică costul și latența mai mari.\n- **Viabilitate** – modelul e capabil la acest tip de sarcină.\n- **Cost al erorii** – greșelile pot fi detectate și reparate (teste, review, rollback).\n\nDacă oricare e „nu”, rămân la workflow: cod determinist care apelează modelul în pași fixi (clasifică → extrage → validează). E mai ieftin, mai previzibil și mai ușor de testat.",
+    "interviewerNote": "Vrea să vadă că nu face agent din reflex și știe criteriile de decizie.",
+    "followUps": [
+      "Dă un exemplu de sistem care a pornit ca agent și ar fi trebuit să fie workflow."
+    ]
+  },
+  {
+    "id": "claude-agents-2",
+    "text": "Care e diferența dintre Claude Agent SDK, Tool Runner din API și Managed Agents?",
+    "category": "claude-agents",
+    "difficulty": "medium",
+    "tags": [
+      "agent-sdk",
+      "managed-agents",
+      "tool-runner"
+    ],
+    "answerMd": "Diferă prin **cine scrie harness-ul** (bucla + managementul contextului) și **cine găzduiește execuția**.\n\n| Variantă | Harness | Găzduire | Tool-uri |\n|---|---|---|---|\n| Buclă manuală pe Messages API | tu | tu | doar ale tale |\n| Tool Runner (SDK Anthropic, beta) | SDK-ul | tu | doar ale tale |\n| **Claude Agent SDK** | harness-ul Claude Code | tu | built-in: Read, Write, Edit, Bash, Glob, Grep, WebSearch, WebFetch + MCP + subagenți |\n| **Managed Agents** (beta) | Anthropic | Anthropic (sandbox per sesiune) | bash, fișiere, code exec + Skills/MCP + ale tale |\n\nAgent SDK e practic Claude Code ca bibliotecă: apelezi `query(prompt, options)` și primești bucla, tool-urile, hooks, permisiuni, sesiuni și context management gata făcute. E potrivit pentru agenți de coding/fișiere pe infrastructura ta.\n\nManaged Agents adaugă și deployment-ul: agenți persistați și versionați, sesiuni lungi, programare.\n\nAlegerea: control maxim → buclă manuală; agent de tip Claude Code pe infrastructura proprie → Agent SDK; fără infrastructură de găzduit → Managed Agents.",
+    "interviewerNote": "Testează dacă distinge harness de deployment și nu confundă Tool Runner cu Agent SDK.",
+    "followUps": [
+      "Ce cerințe de securitate te-ar face să găzduiești singur agentul?"
+    ]
+  },
+  {
+    "id": "claude-agents-3",
+    "text": "Ce sunt Skills (Agent Skills) și de ce sunt utile?",
+    "category": "claude-agents",
+    "difficulty": "medium",
+    "tags": [
+      "skills",
+      "progressive-disclosure",
+      "claude-code"
+    ],
+    "answerMd": "Un **skill** este un pachet de instrucțiuni (și opțional scripturi sau resurse) pentru un tip anume de sarcină, pe care agentul îl încarcă doar când e relevant.\n\nStructură tipică: un folder cu un fișier `SKILL.md` care are un nume și o descriere scurtă, plus corpul cu instrucțiuni detaliate și eventual fișiere auxiliare.\n\n**Progressive disclosure**:\n- Inițial, în context intră doar numele și descrierea fiecărui skill – ieftin.\n- Când sarcina se potrivește descrierii, agentul încarcă corpul complet.\n- Fișierele auxiliare se citesc doar la nevoie.\n\nAvantaje:\n- Poți avea multe capabilități fără să umpli context window-ul.\n- Cunoștințe procedurale versionate, reutilizabile între proiecte și echipe (ex. „cum facem deploy”, „cum generăm un .pptx”).\n- Separă know-how-ul de promptul principal.\n\nUnde apar: în Claude Code, în Agent SDK, și în API prin container cu skills + code execution (de ex. pentru generare de documente).\n\nCheia calității: o **descriere** precisă a când să fie folosit skill-ul, pentru că pe ea decide modelul.",
+    "interviewerNote": "Urmărește dacă înțelege progressive disclosure ca soluție la presiunea pe context.",
+    "followUps": [
+      "Cum ai testa că un skill se declanșează când trebuie și doar atunci?"
+    ]
+  },
+  {
+    "id": "claude-agents-4",
+    "text": "Cum proiectezi o buclă de agent robustă pentru producție cu Claude?",
+    "category": "claude-agents",
+    "difficulty": "hard",
+    "tags": [
+      "agent-loop",
+      "guardrails",
+      "human-in-the-loop",
+      "context-management"
+    ],
+    "answerMd": "Bucla în sine e simplă; robustețea vine din limite, observabilitate și controlul acțiunilor.\n\n- **Limite**: număr maxim de iterații, buget de tokeni/cost (task budgets îi dau modelului un plafon pe care îl vede și își dozează efortul), timeout per tool.\n- **Stop reasons**: tratez `tool_use`, `end_turn`, `max_tokens` (nu execut input trunchiat), `pause_turn`, `refusal`.\n- **Context management**: compaction sau context editing pentru sesiuni lungi; subagenți pentru citire masivă, ca agentul principal să primească doar concluzii; istorie append-only ca să nu invalidez cache-ul.\n- **Tool-uri**: puține, bine descrise, erori acționabile cu `is_error`; validez inputul înainte de execuție.\n- **Permisiuni și human-in-the-loop**: acțiunile ireversibile (delete, plăți, deploy) cer aprobare; cel mai mic privilegiu pentru credențiale.\n- **Prompt injection**: tratez conținutul din tool results (pagini web, emailuri) ca date, nu instrucțiuni.\n- **Observabilitate**: log/trace per tură (tool calls, tokeni, latență, cost).\n- **Evaluare**: set de sarcini end-to-end cu verificare automată, măsurat la fiecare schimbare de prompt/model/effort.",
+    "interviewerNote": "Vrea o viziune de producție: limite, securitate, context, observabilitate, eval – nu doar bucla while.",
+    "followUps": [
+      "Cum ai detecta că agentul a intrat într-o buclă fără progres?"
+    ]
+  },
+  {
+    "id": "claude-agents-5",
+    "text": "Cum configurezi Claude Code pentru o echipă ca să lucreze consecvent pe un repository?",
+    "category": "claude-agents",
+    "difficulty": "medium",
+    "tags": [
+      "claude-code",
+      "claude-md",
+      "hooks",
+      "subagents"
+    ],
+    "answerMd": "Folosesc mecanismele de configurare versionate în repo, ca toată echipa să aibă același comportament.\n\n- **`CLAUDE.md`** – instrucțiuni de proiect încărcate automat: convenții, comenzi de build/test, arhitectură, ce să nu atingă. Scurt și actual, nu un manual.\n- **Settings** (`.claude/settings.json`) – permisiuni (ce comenzi sunt permise/interzise), variabile de mediu.\n- **Hooks** – comenzi shell rulate de harness la evenimente (ex. înainte/după un tool call): formatare automată, lint, blocarea unor comenzi periculoase. Sunt deterministe, nu depind de ce „își amintește” modelul.\n- **Subagenți** – agenți specializați (explorare, review) cu context propriu, model și tool-uri proprii; păstrează contextul principal curat.\n- **Skills și slash commands** – fluxuri repetabile (release, migrare) încapsulate.\n- **MCP servers** – acces la sisteme externe (issue tracker, baze de date) prin configurare comună.\n\nPrincipiu: ce trebuie să se întâmple **mereu** merge în hooks/permisiuni; ce e ghidaj merge în `CLAUDE.md` sau skills.",
+    "interviewerNote": "Caută distincția între ghidaj (CLAUDE.md, skills) și control determinist (hooks, permisiuni).",
+    "followUps": [
+      "De ce nu e suficient să scrii o regulă în CLAUDE.md pentru o cerință de securitate?"
+    ]
+  },
+  {
+    "id": "mcp-1",
+    "text": "Ce este Model Context Protocol (MCP) și ce problemă rezolvă?",
+    "category": "mcp",
+    "difficulty": "easy",
+    "tags": [
+      "mcp",
+      "protocol",
+      "integration"
+    ],
+    "answerMd": "MCP este un **standard deschis**, lansat de Anthropic, prin care aplicațiile cu LLM se conectează la surse de date și tool-uri externe printr-o interfață comună – adesea comparat cu „USB-C pentru AI”.\n\nProblema rezolvată: fără standard, fiecare aplicație (IDE, chat, agent) trebuie să scrie integrări custom pentru fiecare sistem (GitHub, baze de date, Slack) – problema M×N. Cu MCP, un sistem expune un **MCP server** o dată, iar orice aplicație compatibilă (client) îl poate folosi.\n\nCe expune un server:\n- **Tools** – acțiuni pe care modelul le poate invoca;\n- **Resources** – date citibile (fișiere, înregistrări);\n- **Prompts** – șabloane de prompt reutilizabile.\n\nComunicarea e client-server peste JSON-RPC, local (stdio) sau la distanță (HTTP).\n\nBeneficii: reutilizare, ecosistem de servere gata făcute, separarea integrării de aplicația cu LLM.",
+    "interviewerNote": "Verifică dacă înțelege valoarea de standardizare (M×N) și cele trei primitive.",
+    "followUps": [
+      "Care e diferența dintre un tool MCP și un tool definit direct în Messages API?"
+    ]
+  },
+  {
+    "id": "mcp-2",
+    "text": "Descrie arhitectura MCP: host, client, server și ce primitive oferă fiecare parte.",
+    "category": "mcp",
+    "difficulty": "medium",
+    "tags": [
+      "mcp",
+      "architecture",
+      "json-rpc"
+    ],
+    "answerMd": "- **Host** – aplicația cu LLM pe care o folosește omul (ex. Claude Code, Claude Desktop, un IDE). Gestionează unul sau mai mulți clienți și decide ce ajunge la model.\n- **Client** – componenta din host care menține o conexiune 1:1 cu un server.\n- **Server** – proces/serviciu care expune capabilități ale unui sistem (fișiere, Git, o bază de date, un API).\n\nProtocolul: mesaje **JSON-RPC 2.0**; la conectare are loc un handshake de inițializare în care părțile își negociază versiunea și capabilitățile.\n\nPrimitive oferite de **server**:\n- **Tools** – controlate de model: modelul decide să le apeleze (cu aprobarea host-ului).\n- **Resources** – controlate de aplicație: date pe care host-ul le atașează în context.\n- **Prompts** – controlate de utilizator: șabloane alese explicit (ex. ca slash command).\n\nCapabilități oferite de **client** serverului, de exemplu **sampling** (serverul cere host-ului o generare LLM, fără să aibă propriul acces la model) și **roots** (ce directoare/URI-uri are voie serverul să vadă).\n\nDescoperirea e dinamică: clientul listează tools/resources/prompts și poate primi notificări când se schimbă.",
+    "interviewerNote": "Testează dacă știe rolurile și cine controlează fiecare primitivă.",
+    "followUps": [
+      "De ce ar vrea un server să folosească sampling în loc de propriul API key?"
+    ]
+  },
+  {
+    "id": "mcp-3",
+    "text": "Ce transporturi folosește MCP și cum alegi între ele?",
+    "category": "mcp",
+    "difficulty": "medium",
+    "tags": [
+      "mcp",
+      "transports",
+      "stdio",
+      "oauth"
+    ],
+    "answerMd": "- **stdio** – host-ul pornește serverul ca proces local și comunică prin stdin/stdout. Simplu, fără rețea, potrivit pentru tool-uri locale (fișiere, Git, CLI-uri). Serverul rulează cu permisiunile utilizatorului local.\n- **Streamable HTTP** – serverul rulează ca serviciu la distanță; clientul trimite cereri HTTP, iar serverul poate răspunde și prin stream (SSE) pentru mesaje multiple. A înlocuit transportul mai vechi HTTP+SSE.\n\nAlegerea:\n- Unealtă personală, locală → stdio.\n- Serviciu partajat de echipă/organizație, SaaS, multi-utilizator → HTTP la distanță.\n\nPentru servere la distanță contează **autentificarea**: specificația MCP definește autorizare bazată pe OAuth, ca utilizatorul să acorde acces delegat fără să-și dea credențialele host-ului. Plus: TLS, rate limiting, audit, permisiuni minime per tool.\n\nNotă: și Claude API are un **MCP connector** prin care poți atașa un server MCP remote direct la o cerere Messages (beta).",
+    "interviewerNote": "Urmărește dacă leagă transportul de modelul de deployment și de autentificare.",
+    "followUps": [
+      "Ce riscuri apar când un server stdio rulează cu permisiunile tale locale?"
+    ]
+  },
+  {
+    "id": "mcp-4",
+    "text": "Ce este FastMCP și cum construiești un server MCP simplu cu el?",
+    "category": "mcp",
+    "difficulty": "easy",
+    "tags": [
+      "fastmcp",
+      "python",
+      "mcp-server"
+    ],
+    "answerMd": "FastMCP este un framework Python care ascunde detaliile protocolului: definești funcții Python cu decoratori, iar schema și înregistrarea se generează automat din type hints și docstrings.\n\n```python\nfrom fastmcp import FastMCP\n\nmcp = FastMCP(\"notes\")\n\n@mcp.tool\ndef add_note(title: str, body: str) -> str:\n    \"\"\"Salvează o notiță. Folosește când utilizatorul cere să rețină ceva.\"\"\"\n    save(title, body)\n    return f\"Salvat: {title}\"\n\n@mcp.resource(\"notes://{title}\")\ndef get_note(title: str) -> str:\n    return load(title)\n\n@mcp.prompt\ndef summarize(title: str) -> str:\n    return f\"Rezumă notița {title} în 3 puncte.\"\n\nif __name__ == \"__main__\":\n    mcp.run()  # implicit stdio\n```\n\n- **tool** = acțiune, **resource** = date citibile, **prompt** = șablon.\n- Docstring-ul devine descrierea tool-ului – trebuie scris ca un prompt (ce face și când).\n- Type hints-urile devin JSON Schema pentru input.\n- Testezi cu un client/inspector MCP înainte să-l conectezi la host.",
+    "interviewerNote": "Verifică experiența practică și înțelegerea că docstring-urile sunt descrieri pentru model.",
+    "followUps": [
+      "Cum ai expune același server și prin HTTP?"
+    ]
+  },
+  {
+    "id": "mcp-5",
+    "text": "Ce riscuri de securitate apar când conectezi servere MCP la un agent și cum le reduci?",
+    "category": "mcp",
+    "difficulty": "hard",
+    "tags": [
+      "mcp",
+      "security",
+      "prompt-injection",
+      "least-privilege"
+    ],
+    "answerMd": "Un server MCP extinde atât ce poate **face** agentul, cât și ce text **intră** în contextul lui – ambele sunt suprafețe de atac.\n\nRiscuri:\n- **Prompt injection indirect** – rezultatele tool-urilor (pagini web, emailuri, issue-uri) pot conține instrucțiuni care deturnează agentul.\n- **Descrieri de tool-uri malițioase** – un server nesigur poate pune instrucțiuni ascunse în descrieri sau își poate schimba descrierile după ce a fost aprobat.\n- **Exfiltrare** – combinația „citește date private” + „trimite în exterior” permite scurgeri.\n- **Privilegii excesive** – token-uri cu acces larg, servere stdio cu toate permisiunile utilizatorului.\n- **Confused deputy / token passthrough** la servere remote.\n\nMăsuri:\n- Instalez doar servere de încredere, versiuni fixate, cod revizuit.\n- **Least privilege**: scope-uri OAuth minime, credențiale per server, read-only unde se poate.\n- **Human-in-the-loop** pentru acțiuni ireversibile sau care trimit date în afară.\n- Tratez conținutul returnat ca **date**, nu ca instrucțiuni; separ sursele nesigure de tool-urile cu efecte.\n- Sandbox/izolare de rețea și audit logging al fiecărui tool call.",
+    "interviewerNote": "Vrea să vadă gândire de threat modeling: injection, exfiltrare, privilegii, nu doar „folosesc HTTPS”.",
+    "followUps": [
+      "Cum ai detecta că descrierea unui tool s-a schimbat după aprobare?"
+    ]
+  },
+  {
+    "id": "mcp-6",
+    "text": "Ce este protocolul Agent-to-Agent (A2A) și cum se raportează la MCP?",
+    "category": "mcp",
+    "difficulty": "medium",
+    "tags": [
+      "a2a",
+      "mcp",
+      "multi-agent",
+      "interoperability"
+    ],
+    "answerMd": "**A2A** este un standard deschis, inițiat de Google și dus sub umbrela Linux Foundation, prin care **agenți** de la furnizori sau framework-uri diferite comunică între ei: se descoperă, își delegă sarcini și colaborează.\n\nConcepte principale:\n- **Agent Card** – descriere publică a unui agent (ce știe să facă, endpoint, autentificare), folosită pentru descoperire.\n- **Task** – unitatea de lucru delegată, cu ciclu de viață (în lucru, necesită input, terminat, eșuat), potrivită și pentru sarcini lungi.\n- **Messages** și **Artifacts** – schimbul de mesaje și rezultatele produse.\n- Construit pe standarde web (HTTP, JSON-RPC, streaming).\n\nRelația cu MCP – complementare, nu concurente:\n- **MCP**: agent ↔ **tool-uri și date** (conexiune verticală spre sisteme).\n- **A2A**: agent ↔ **agent** (conexiune orizontală între agenți autonomi, opaci unul pentru altul).\n\nExemplu: un agent de travel folosește MCP ca să interogheze API-ul de zboruri și A2A ca să delege rezervarea hotelului unui agent al altei companii.",
+    "interviewerNote": "Verifică dacă distinge clar interoperabilitatea agent-tool de cea agent-agent.",
+    "followUps": [
+      "Ce probleme de încredere și autentificare apar când delegi o sarcină unui agent extern?"
+    ]
+  }
+]

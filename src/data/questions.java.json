@@ -463,24 +463,6 @@
     "answerMd": "Prin `HttpClient`: GET (citire), POST (creare), PUT/PATCH (actualizare), DELETE (ștergere).\n\n```ts\n@Injectable({ providedIn: 'root' })\nexport class UserService {\n  private apiUrl = 'http://localhost:8080/api/users';\n  constructor(private http: HttpClient) {}\n  getUsers(): Observable<any[]> { return this.http.get<any[]>(this.apiUrl); }\n  createUser(user: any): Observable<any> { return this.http.post(this.apiUrl, user); }\n}\n```\n\nNecesită `provideHttpClient()` (aplicații moderne) sau `HttpClientModule`. Tratarea erorilor — `catchError` din RxJS:\n```ts\ngetUsers() {\n  return this.http.get<any[]>(this.apiUrl).pipe(\n    catchError(error => { console.error(error); return throwError(() => error); })\n  );\n}\n```"
   },
   {
-    "id": "ai-1",
-    "text": "Ce instrumente GenAI și Agentic AI ai utilizat? Ai lucrat cu coding agents precum IBM Bob?",
-    "category": "ai-python",
-    "difficulty": "easy",
-    "tags": ["genai", "agentic-ai"],
-    "answerMd": "**GenAI** — tehnologii AI capabile să genereze conținut nou (text, cod, imagini). Exemple: ChatGPT, GitHub Copilot, IBM Bob, Claude, Google Gemini, Cursor.\n\nUn **AI Coding Assistant** asistă la generarea de cod, explicarea codului, identificarea/corectarea bug-urilor, generarea testelor, refactoring, documentare.\n\n**Agentic AI** — sisteme care execută autonom/semi-autonom o succesiune de acțiuni pentru un obiectiv: primește obiectiv → analizează → împarte în pași → folosește instrumente externe → execută → verifică rezultatul.\n\n**IBM Bob** — AI coding agent pentru întregul proces de dezvoltare (nu doar fragmente de cod): înțelege codebase-ul, implementează, debug, testează.",
-    "interviewerNote": "Important: cum verifică un candidat codul generat de AI, de ce nu trebuie acceptat automat, ce riscuri există (securitate, date confidențiale). Întrebare bonus: dacă o implementare Java generată de AI compilează dar nu funcționează corect în anumite scenarii, cum identifici și corectezi problema? (Răspuns bun: code review, teste unitare, debugging, verificarea cerințelor funcționale.)"
-  },
-  {
-    "id": "ai-2",
-    "text": "Ce experiență ai cu Python? Cum ai crea o listă cu pătratele numerelor pare dintr-o listă de numere?",
-    "category": "ai-python",
-    "difficulty": "medium",
-    "tags": ["python", "list-comprehension"],
-    "answerMd": "Python e un limbaj high-level, interpretat, cu sintaxă simplă: backend, automatizare/scripting, Data Science, ML, AI, dezvoltare de API-uri. Dynamic typing, OOP, ecosistem bogat de biblioteci.\n\n```python\nclass User:\n    def __init__(self, name, age):\n        self.name = name\n        self.age = age\n    def introduce(self):\n        return f\"My name is {self.name}\"\n```\n\n**Pătratele numerelor pare:**\n```python\nnumbers = [1, 2, 3, 4, 5, 6]\nresult = [x ** 2 for x in numbers if x % 2 == 0]\nprint(result)  # [4, 16, 36]\n```",
-    "interviewerNote": "Verifică înțelegerea list comprehensions, condițiilor și operațiilor pe colecții."
-  },
-  {
     "id": "clean-1",
     "text": "Cum arată din punctul tău de vedere un Clean Code? Ce principii și reguli aplici?",
     "category": "clean-code-solid",

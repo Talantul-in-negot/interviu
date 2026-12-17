@@ -1,0 +1,811 @@
+[
+  {
+    "id": "ml-fundamentals-1",
+    "text": "Care este diferența dintre învățarea supervizată, nesupervizată și prin întărire?",
+    "category": "ml-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "supervised",
+      "unsupervised",
+      "basics"
+    ],
+    "answerMd": "**Supervizată**: avem date etichetate (X, y) și învățăm o funcție X → y. Exemple: clasificare, regresie.\n\n**Nesupervizată**: avem doar X, fără etichete, și căutăm structură în date: clustering, reducerea dimensionalității, detecția anomaliilor.\n\n**Prin întărire (RL)**: un agent interacționează cu un mediu, primește recompense și învață o politică ce maximizează recompensa cumulată. Nu există etichete „corecte” per exemplu, doar un semnal de recompensă, adesea întârziat.\n\nExistă și variante intermediare: *semi-supervizată* (puține etichete, multe date neetichetate) și *self-supervised* (etichetele se obțin din date, de exemplu predicția următorului cuvânt în LLM-uri).",
+    "interviewerNote": "Verifică dacă candidatul are taxonomia clară și știe să dea exemple concrete pentru fiecare.",
+    "followUps": [
+      "Unde se încadrează pre-antrenarea unui LLM?"
+    ]
+  },
+  {
+    "id": "ml-fundamentals-2",
+    "text": "Explică compromisul bias-variance și cum arată overfitting-ul față de underfitting.",
+    "category": "ml-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "bias-variance",
+      "overfitting",
+      "underfitting"
+    ],
+    "answerMd": "Eroarea de generalizare se descompune în **bias² + varianță + zgomot ireductibil**.\n\n- **Bias mare (underfitting)**: modelul e prea simplu, nu prinde structura datelor. Eroare mare și pe train, și pe validare.\n- **Varianță mare (overfitting)**: modelul memorează zgomotul din train. Eroare mică pe train, mare pe validare.\n\nCreșterea complexității scade bias-ul, dar crește varianța; căutăm punctul de minim al erorii pe validare.\n\n**Remedii**\n- Underfitting: model mai expresiv, mai multe features, mai puțină regularizare.\n- Overfitting: mai multe date, regularizare (L1/L2, dropout), early stopping, model mai simplu, ensembling (bagging reduce varianța).",
+    "interviewerNote": "Se urmărește dacă leagă conceptul de curbele train/validare și de acțiuni concrete, nu doar definiții.",
+    "followUps": [
+      "Cum ajută curbele de învățare (learning curves) să diagnostichezi problema?"
+    ]
+  },
+  {
+    "id": "ml-fundamentals-3",
+    "text": "La ce folosesc seturile train, validation și test și ce proporții se folosesc de obicei?",
+    "category": "ml-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "data-splits",
+      "validation",
+      "test-set"
+    ],
+    "answerMd": "- **Train**: pe el se ajustează parametrii modelului.\n- **Validation**: pentru alegerea hiperparametrilor și a modelului, early stopping.\n- **Test**: folosit o singură dată, la final, pentru o estimare nepărtinitoare a performanței reale.\n\nProporții uzuale: 70/15/15 sau 80/10/10; la seturi foarte mari (milioane) validarea și testul pot fi doar câteva procente, contează numărul absolut de exemple.\n\n**Atenție**\n- Dacă ajustezi repetat modelul după scorul de test, acesta devine de fapt un set de validare (*test set leakage*).\n- Stratifică după clasă la date dezechilibrate.\n- La serii temporale, împărți cronologic, nu aleator.",
+    "interviewerNote": "Testează disciplina de evaluare și conștientizarea scurgerilor de informație.",
+    "followUps": []
+  },
+  {
+    "id": "ml-fundamentals-4",
+    "text": "Cum funcționează cross-validation și când nu o folosești sau o adaptezi?",
+    "category": "ml-fundamentals",
+    "difficulty": "medium",
+    "tags": [
+      "cross-validation",
+      "validation",
+      "time-series"
+    ],
+    "answerMd": "În **k-fold CV** împărțim datele în k părți; antrenăm de k ori pe k-1 părți și evaluăm pe cea rămasă, apoi mediem scorurile. Dă o estimare mai stabilă decât un singur split și folosește toate datele, la un cost de k ori mai mare.\n\n**Variante și adaptări**\n- **Stratified k-fold**: păstrează proporția claselor, esențial la dezechilibru.\n- **Group k-fold**: când exemplele aceluiași utilizator/pacient nu trebuie să apară în ambele părți (altfel leakage).\n- **Time-series split** (walk-forward): train mereu înainte de validare în timp.\n- **Nested CV**: bucla interioară alege hiperparametrii, cea exterioară estimează performanța, evită optimismul.\n\nNu o folosești (sau o limitezi) când antrenarea e foarte scumpă, de exemplu rețele mari: acolo un singur split fix e suficient.\n\nPreprocesarea (scaling, imputare) trebuie făcută **în interiorul fiecărui fold**, de exemplu cu un `Pipeline`.",
+    "interviewerNote": "Vrea să audă de leakage, stratificare și time-series split, semne de experiență practică.",
+    "followUps": [
+      "Ce se întâmplă dacă faci scaling pe tot setul înainte de CV?"
+    ]
+  },
+  {
+    "id": "ml-fundamentals-5",
+    "text": "Ce este data leakage și cum îl detectezi și îl previi?",
+    "category": "ml-fundamentals",
+    "difficulty": "hard",
+    "tags": [
+      "data-leakage",
+      "validation",
+      "pipeline"
+    ],
+    "answerMd": "**Data leakage** înseamnă că modelul vede la antrenare informație care nu va fi disponibilă la predicție, deci scorurile de validare sunt umflate artificial.\n\n**Forme frecvente**\n- *Target leakage*: o feature derivată din țintă sau creată după eveniment (ex. „a fost rambursat” într-un model de risc de credit).\n- *Train-test contamination*: scaling, imputare sau selecție de features făcute pe tot setul înainte de split.\n- Duplicate sau același utilizator în train și test.\n- La serii temporale: split aleator în loc de cronologic.\n\n**Detecție**: performanță suspect de bună, o feature cu importanță copleșitoare, scor mult mai slab în producție decât offline.\n\n**Prevenire**: split înainte de orice transformare, `Pipeline` + CV, group/time split, revizuirea fiecărei feature: „o știu la momentul predicției?”.",
+    "interviewerNote": "Subiect clasic în care diferențiază practicienii de începători; contează exemplele concrete.",
+    "followUps": [
+      "Dă un exemplu real de target leakage întâlnit sau imaginabil."
+    ]
+  },
+  {
+    "id": "ml-fundamentals-6",
+    "text": "Cum tratezi un set de date puternic dezechilibrat (de exemplu 1% clasa pozitivă)?",
+    "category": "ml-fundamentals",
+    "difficulty": "medium",
+    "tags": [
+      "imbalance",
+      "smote",
+      "class-weights"
+    ],
+    "answerMd": "Primul pas: **alege metrici potrivite**. Accuracy induce în eroare; folosește precision/recall, F1, PR-AUC.\n\n**Tehnici**\n- **Class weights** / `scale_pos_weight` în funcția de pierdere: simplu și de obicei prima încercare.\n- **Resampling**: undersampling al clasei majoritare, oversampling al celei minoritare, **SMOTE** (interpolare între vecini). Se aplică doar pe train, niciodată pe validare/test.\n- **Ajustarea pragului** de decizie în loc de 0.5, ales pe curba precision-recall conform costului erorilor.\n- Algoritmi robuști: boosting cu ponderi, ensembles echilibrate.\n- Colectare de mai multe date pozitive sau generare sintetică, unde se poate.\n\nAtenție la probabilități: după resampling ele nu mai sunt calibrate, deci recalibrează (Platt, isotonic) dacă folosești scorurile ca probabilități.",
+    "interviewerNote": "Așteaptă ca metrica și pragul să fie menționate, nu doar SMOTE.",
+    "followUps": [
+      "De ce nu faci SMOTE înainte de split?"
+    ]
+  },
+  {
+    "id": "ml-fundamentals-7",
+    "text": "Când folosești one-hot encoding, label/ordinal encoding și scalarea features-urilor?",
+    "category": "ml-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "preprocessing",
+      "encoding",
+      "scaling"
+    ],
+    "answerMd": "**One-hot**: pentru variabile categorice *nominale* (fără ordine) la modele liniare, rețele, KNN. Dezavantaj: dimensionalitate mare la cardinalitate ridicată; alternative: target encoding (cu atenție la leakage, folosit în CV), hashing, embeddings.\n\n**Ordinal/label encoding**: pentru categorii cu ordine naturală (mic/mediu/mare) sau pentru modele pe bază de arbori, care nu sunt afectate de ordinea arbitrară.\n\n**Scalare**\n- *Standardizare* (z-score) sau *min-max* sunt necesare pentru modele bazate pe distanță sau gradient: KNN, SVM, regresie cu regularizare, rețele neuronale, PCA, K-Means.\n- Arborii și ansamblurile de arbori nu au nevoie de scalare.\n- Parametrii de scalare se învață doar pe train.",
+    "interviewerNote": "Verifică dacă alege preprocesarea în funcție de algoritm, nu mecanic.",
+    "followUps": []
+  },
+  {
+    "id": "ml-fundamentals-8",
+    "text": "Cum tratezi valorile lipsă și outlierii?",
+    "category": "ml-fundamentals",
+    "difficulty": "easy",
+    "tags": [
+      "outliers",
+      "missing-values",
+      "preprocessing"
+    ],
+    "answerMd": "**Valori lipsă**: întâi întreabă *de ce* lipsesc (MCAR, MAR, MNAR). Opțiuni:\n- eliminarea rândurilor/coloanelor, doar dacă pierderea e mică;\n- imputare cu medie/mediană/mod, sau pe grupuri; imputare KNN sau iterativă;\n- adăugarea unei coloane indicator `is_missing`, deoarece lipsa poate fi informativă;\n- unele modele (XGBoost, LightGBM) gestionează nativ NaN.\n\n**Outlieri**: detectare cu IQR (în afara [Q1−1.5·IQR, Q3+1.5·IQR]), z-score, sau metode de model (Isolation Forest). Apoi decizi: sunt erori de măsurare (corectezi/elimini) sau valori reale rare (le păstrezi). Tratări: *winsorizing* (clipping la percentile), transformări log, modele robuste (mediana, loss Huber).\n\nImputarea se învață pe train și se aplică apoi pe validare/test.",
+    "interviewerNote": "Caută judecată de domeniu (de ce lipsește, e eroare sau semnal) înaintea tehnicii.",
+    "followUps": []
+  },
+  {
+    "id": "ml-algorithms-1",
+    "text": "Ce este regresia liniară și care sunt ipotezele ei principale?",
+    "category": "ml-algorithms",
+    "difficulty": "easy",
+    "tags": [
+      "linear-regression",
+      "assumptions"
+    ],
+    "answerMd": "Regresia liniară modelează ținta ca o combinație liniară de features, `y = Xβ + ε`, cu β estimat prin minimizarea sumei pătratelor erorilor (OLS).\n\n**Ipoteze**\n- *Liniaritate* între features și țintă.\n- *Independența* erorilor (atenție la serii temporale: autocorelație).\n- *Homoscedasticitate*: varianța erorilor constantă.\n- *Normalitatea* erorilor (necesară mai ales pentru inferență, intervale de încredere și p-values).\n- *Fără multicoliniaritate* severă între features.\n\nSe verifică prin grafic de reziduuri, Q-Q plot, VIF. Încălcările se tratează cu transformări (log), termeni polinomiali sau interacțiuni, regularizare sau alt model.",
+    "interviewerNote": "Intrebare de bază; vrea ipotezele și cum se verifică, nu doar formula.",
+    "followUps": []
+  },
+  {
+    "id": "ml-algorithms-2",
+    "text": "Care este diferența dintre regularizarea L1 (Lasso), L2 (Ridge) și Elastic Net?",
+    "category": "ml-algorithms",
+    "difficulty": "medium",
+    "tags": [
+      "regularization",
+      "lasso",
+      "ridge"
+    ],
+    "answerMd": "Toate adaugă un termen de penalizare la loss pentru a limita mărimea coeficienților și a reduce overfitting-ul.\n\n- **Ridge (L2)**: penalizează `Σβ²`. Micșorează coeficienții spre zero, dar nu îi anulează; stabil la multicoliniaritate.\n- **Lasso (L1)**: penalizează `Σ|β|`. Produce soluții *rare* (sparse), anulează coeficienți, deci face selecție de features. Dacă features-urile sunt corelate, alege arbitrar unul dintre ele.\n- **Elastic Net**: combinație L1 + L2; păstrează sparsitatea și gestionează mai bine grupuri de features corelate.\n\nIntuiție geometrică: bila L1 are colțuri pe axe, unde soluția tinde să se aștearnă, ceea ce dă zerouri.\n\nHiperparametrul λ se alege prin cross-validation, iar features-urile trebuie scalate înainte.",
+    "interviewerNote": "Se așteaptă intuiția geometrică și selecția de features, nu doar formulele.",
+    "followUps": [
+      "Care ar fi efectul unui λ foarte mare?"
+    ]
+  },
+  {
+    "id": "ml-algorithms-3",
+    "text": "Cum funcționează regresia logistică și de ce se numește „regresie” deși face clasificare?",
+    "category": "ml-algorithms",
+    "difficulty": "easy",
+    "tags": [
+      "logistic-regression",
+      "classification"
+    ],
+    "answerMd": "Calculează o combinație liniară `z = wᵀx + b` și o trece prin **sigmoid** `σ(z) = 1/(1+e⁻ᶻ)`, obținând o probabilitate P(y=1|x). Modelează liniar *log-odds*-urile, de aici „regresie”.\n\n- Se antrenează prin maximizarea verosimilității, adică minimizarea **cross-entropy (log loss)**, cu gradient descent; nu are soluție în formă închisă.\n- Granița de decizie este liniară; pragul (implicit 0.5) poate fi mutat după cost.\n- Coeficienții sunt interpretabili: `e^w` este modificarea odds-ului la creșterea unei features cu o unitate.\n- Multi-class: softmax (multinomial) sau one-vs-rest.\n- Se regularizează cu L1/L2.",
+    "interviewerNote": "Verifică înțelegerea funcției de pierdere și a interpretării, nu doar „folosește sigmoid”.",
+    "followUps": []
+  },
+  {
+    "id": "ml-algorithms-4",
+    "text": "Cum construiește un arbore de decizie împărțirile și cum previi overfitting-ul?",
+    "category": "ml-algorithms",
+    "difficulty": "easy",
+    "tags": [
+      "decision-tree",
+      "gini",
+      "entropy"
+    ],
+    "answerMd": "Arborele împarte recursiv datele greedy, alegând la fiecare nod feature-ul și pragul care **maximizează reducerea impurității**: Gini sau entropie (information gain) la clasificare, reducerea varianței (MSE) la regresie.\n\n**Avantaje**: interpretabil, tratează features mixte, nu cere scalare, captează interacțiuni neliniare.\n**Dezavantaje**: instabil (varianță mare), tinde să facă overfit dacă e lăsat să crească complet, marginile sunt paralele cu axele.\n\n**Control al overfitting-ului**\n- pre-pruning: `max_depth`, `min_samples_leaf`, `min_samples_split`;\n- post-pruning: cost-complexity pruning (`ccp_alpha`);\n- cea mai uzuală soluție: ansambluri (random forest, boosting).",
+    "interviewerNote": "Vrea să audă criteriul de split și de ce un singur arbore are varianță mare.",
+    "followUps": []
+  },
+  {
+    "id": "ml-algorithms-5",
+    "text": "Cum funcționează Random Forest și de ce reduce varianța?",
+    "category": "ml-algorithms",
+    "difficulty": "medium",
+    "tags": [
+      "random-forest",
+      "bagging",
+      "ensemble"
+    ],
+    "answerMd": "Random Forest = **bagging** de arbori de decizie, plus randomizare a features-urilor.\n\n1. Pentru fiecare arbore se face un *bootstrap sample* (eșantionare cu înlocuire).\n2. La fiecare split se consideră doar un subset aleator de features (≈ √p la clasificare).\n3. Arborii se cresc adânc, fără pruning; predicția este votul majorității (sau media la regresie).\n\nMediind modele cu varianță mare, dar *slab corelate* între ele, varianța scade, iar bias-ul rămâne aproape neschimbat. Subsetul de features decorelează arborii.\n\nBonusuri: estimare **OOB (out-of-bag)** a erorii fără set de validare separat, importanța features-urilor, paralelizare ușoară. Limite: model mai puțin interpretabil, mai greu pe extrapolare, memorie mare.",
+    "interviewerNote": "Se caută motivul real (decorelarea arborilor), nu doar „mai mulți arbori e mai bine”.",
+    "followUps": [
+      "Ce este eroarea OOB?"
+    ]
+  },
+  {
+    "id": "ml-algorithms-6",
+    "text": "Care este diferența dintre bagging și boosting?",
+    "category": "ml-algorithms",
+    "difficulty": "medium",
+    "tags": [
+      "boosting",
+      "bagging",
+      "ensemble"
+    ],
+    "answerMd": "| | Bagging | Boosting |\n|---|---|---|\n| Antrenare | modele independente, în paralel | secvențial, fiecare corectează erorile precedentului |\n| Ținta principală | reduce **varianța** | reduce **bias-ul** (și parțial varianța) |\n| Modele de bază | complexe (arbori adânci) | slabe (arbori mici, „stumps”) |\n| Risc | overfit redus | poate face overfit pe zgomot, sensibil la outlieri |\n| Exemple | Random Forest | AdaBoost, Gradient Boosting, XGBoost |\n\nLa **gradient boosting** fiecare model nou se ajustează pe *gradientul negativ al loss-ului* (reziduurile) ansamblului curent, cu un `learning_rate` mic. Numărul de arbori se alege prin early stopping pe validare.",
+    "interviewerNote": "Compară conceptual cele două familii și leagă de bias/varianță.",
+    "followUps": []
+  },
+  {
+    "id": "ml-algorithms-7",
+    "text": "Ce hiperparametri contează cel mai mult la XGBoost/LightGBM și cum îi reglezi? Ce îl face pe XGBoost diferit de gradient boosting clasic?",
+    "category": "ml-algorithms",
+    "difficulty": "hard",
+    "tags": [
+      "xgboost",
+      "gradient-boosting",
+      "hyperparameters"
+    ],
+    "answerMd": "**Diferențe față de GBM clasic**: aproximare de ordinul 2 a loss-ului (gradient + hessian), regularizare explicită L1/L2 pe frunze și penalizare pe numărul de frunze (`gamma`), tratarea nativă a valorilor lipsă, split-uri aproximative/histogram, subsampling de rânduri și coloane, implementare paralelă și eficientă pe cache.\n\n**Hiperparametri cheie**\n- `learning_rate` (mic) împreună cu `n_estimators` mare, folosind **early stopping**;\n- `max_depth` / `num_leaves` și `min_child_weight` controlează complexitatea;\n- `subsample`, `colsample_bytree` reduc varianța;\n- `reg_lambda`, `reg_alpha`, `gamma` regularizează;\n- `scale_pos_weight` la dezechilibru.\n\n**Strategie**: fixezi `learning_rate` (~0.05–0.1), găsești numărul de arbori cu early stopping, apoi cauți adâncimea/`min_child_weight`, apoi subsample/colsample, apoi regularizarea (random sau Bayesian search cu CV). LightGBM crește arborele leaf-wise (mai rapid, mai predispus la overfit pe date mici).",
+    "interviewerNote": "Nivel avansat: vrea înțelegerea mecanismului, nu o listă de parametri.",
+    "followUps": [
+      "De ce un learning rate mic cere mai mulți arbori?"
+    ]
+  },
+  {
+    "id": "ml-algorithms-8",
+    "text": "Explică pe scurt SVM: ce este marginea, ce face kernel trick-ul și când îl folosești?",
+    "category": "ml-algorithms",
+    "difficulty": "medium",
+    "tags": [
+      "svm",
+      "kernel",
+      "margin"
+    ],
+    "answerMd": "SVM caută hiperplanul care **maximizează marginea** dintre clase; doar punctele de pe margine sau în interiorul ei, *support vectors*, definesc granița.\n\n- **Soft margin** (parametrul `C`): permite unele încălcări; C mare = penalizare mare, risc de overfit; C mic = margine largă, mai multă regularizare.\n- **Kernel trick**: pentru date neseparabile liniar, produsul scalar este înlocuit cu un kernel (RBF, polinomial) care calculează implicit produse scalare într-un spațiu de dimensiune mare, fără a-l construi. La RBF contează și `gamma`.\n- Cere **scalarea** features-urilor.\n\n**Când**: date de dimensiune mare dar număr moderat de exemple, margini clare. **Nu**: seturi foarte mari (antrenare ~O(n²–n³)), nu dă probabilități nativ, iar arborii/boosting sunt de obicei mai buni pe date tabulare.",
+    "interviewerNote": "Verifică intuiția marginii și limitele de scalare ale kernel SVM.",
+    "followUps": []
+  },
+  {
+    "id": "ml-algorithms-9",
+    "text": "Cum funcționează KNN și care sunt limitările lui?",
+    "category": "ml-algorithms",
+    "difficulty": "easy",
+    "tags": [
+      "knn",
+      "distance",
+      "curse-of-dimensionality"
+    ],
+    "answerMd": "KNN este un algoritm *lazy*: nu antrenează nimic, ci la predicție caută cei **k vecini cei mai apropiați** (de obicei distanță euclidiană) și votează majoritar (clasificare) sau face media (regresie).\n\n- k mic: granițe zimțate, varianță mare; k mare: netezire, bias mare. Se alege prin CV, de obicei impar la clasificare binară.\n- **Scalarea features-urilor este obligatorie**, altfel dominate de cele cu scară mare.\n- Limitări: predicție lentă pe seturi mari (se folosesc KD-tree, ANN), memorie, **curse of dimensionality** (distanțele devin neinformative în dimensiuni mari), sensibil la features irelevante.\n\nNu confunda cu **K-Means**: KNN este supervizat (clasificare), K-Means este nesupervizat (clustering).",
+    "interviewerNote": "Întrebare de încălzire; atenția la scalare și la confuzia KNN vs K-Means.",
+    "followUps": []
+  },
+  {
+    "id": "ml-algorithms-10",
+    "text": "Ai o problemă tabulară cu 100k rânduri și 50 de features. Cum alegi între regresie logistică, random forest, gradient boosting și o rețea neuronală?",
+    "category": "ml-algorithms",
+    "difficulty": "hard",
+    "tags": [
+      "model-selection",
+      "tabular",
+      "tradeoffs"
+    ],
+    "answerMd": "Pornesc de la **baseline simplu** (regresie logistică sau medie/regulă), apoi cresc complexitatea doar cât câștigul justifică.\n\n- **Regresie logistică/liniară**: rapidă, interpretabilă, calibrată, bună când relațiile sunt aproape liniare sau când cer explicabilitate (reglementat).\n- **Random Forest**: puține reglaje, robust, bun punct de plecare neliniar.\n- **Gradient boosting (XGBoost/LightGBM/CatBoost)**: de obicei cel mai bun pe date tabulare mici-medii; necesită reglaj, dar câștigă des.\n- **Rețele neuronale**: utile cu date foarte mari, features de tip text/imagine/secvență, multi-task sau embeddings; pe tabular simplu rar bat boosting-ul și costă mai mult.\n\n**Criterii de decizie**: metrica de business, latența și costul de serving, interpretabilitate, cantitatea de date, mentenanță, stabilitate în timp. Compar pe aceeași schemă de CV, cu același preprocesare, și pun în balanță câștigul față de complexitatea operațională.",
+    "interviewerNote": "Testează maturitatea: baseline întâi, compromisuri explicite, nu „folosesc ce e mai nou”.",
+    "followUps": [
+      "Când ai alege totuși modelul mai slab?"
+    ]
+  },
+  {
+    "id": "ml-unsupervised-1",
+    "text": "Cum funcționează K-Means și cum alegi numărul de clustere?",
+    "category": "ml-unsupervised",
+    "difficulty": "easy",
+    "tags": [
+      "k-means",
+      "clustering",
+      "elbow"
+    ],
+    "answerMd": "K-Means partiționează datele în k clustere astfel încât să minimizeze **inerția** (suma distanțelor pătrate la centroid). Algoritm:\n1. inițializează k centroizi (de preferat *k-means++*);\n2. atribuie fiecare punct celui mai apropiat centroid;\n3. recalculează centroizii ca medii; repetă până la convergență.\n\n**Alegerea lui k**: metoda *elbow* (inerție vs k), **silhouette score**, gap statistic, sau criteriu de business.\n\n**Limitări**: trebuie specificat k; presupune clustere sferice, de dimensiuni similare; sensibil la outlieri, la scară (scalează features) și la inițializare (rulează de mai multe ori); converge la optim local.",
+    "interviewerNote": "Verifică înțelegerea algoritmului și a limitărilor, nu doar „grupează puncte”.",
+    "followUps": [
+      "De ce k-means++ ajută?"
+    ]
+  },
+  {
+    "id": "ml-unsupervised-2",
+    "text": "Când folosești DBSCAN în loc de K-Means?",
+    "category": "ml-unsupervised",
+    "difficulty": "medium",
+    "tags": [
+      "dbscan",
+      "k-means",
+      "clustering"
+    ],
+    "answerMd": "**DBSCAN** definește clusterele ca regiuni dense separate de zone rare. Parametri: `eps` (raza vecinătății) și `min_samples`. Punctele sunt *core*, *border* sau *noise*.\n\n**Avantaje față de K-Means**\n- nu cere numărul de clustere;\n- găsește clustere de **formă arbitrară** (ex. semiluni);\n- identifică explicit **outlieri** (noise);\n- nu forțează fiecare punct într-un cluster.\n\n**Dezavantaje**: sensibil la `eps`; are probleme cu clustere de densități foarte diferite (HDBSCAN rezolvă parțial); distanțele își pierd sensul în dimensiuni mari; nu produce centroizi.\n\nPractic: K-Means pentru clustere compacte, aproximativ sferice, la scară mare; DBSCAN/HDBSCAN pentru forme neregulate și date cu zgomot.",
+    "interviewerNote": "Vrea comparația pe forme de clustere și gestionarea zgomotului.",
+    "followUps": []
+  },
+  {
+    "id": "ml-unsupervised-3",
+    "text": "Cum evaluezi un clustering când nu ai etichete? Ce măsoară silhouette score?",
+    "category": "ml-unsupervised",
+    "difficulty": "medium",
+    "tags": [
+      "silhouette",
+      "cluster-validation",
+      "evaluation"
+    ],
+    "answerMd": "Fără etichete folosim metrici **interne**:\n- **Silhouette**: pentru fiecare punct, `s = (b − a) / max(a, b)`, unde `a` = distanța medie la propriul cluster, `b` = distanța medie la cel mai apropiat cluster străin. Valori în [−1, 1]; aproape de 1 = bine separat, ~0 = la graniță, negativ = probabil în cluster greșit.\n- Davies-Bouldin (mai mic e mai bun), Calinski-Harabasz (mai mare e mai bun), elbow pe inerție.\n\nDacă există etichete de referință: *Adjusted Rand Index*, *NMI*.\n\nDar scorurile favorizează clustere convexe și nu garantează utilitate. Validarea reală: **stabilitate** (rezultate similare pe subeșantioane), interpretabilitate și utilitatea pentru task-ul final (segmentare, recomandări).",
+    "interviewerNote": "Se caută gândire critică: metrici interne vs utilitate de business.",
+    "followUps": []
+  },
+  {
+    "id": "ml-unsupervised-4",
+    "text": "Cum funcționează PCA, cum alegi numărul de componente și când nu e potrivit?",
+    "category": "ml-unsupervised",
+    "difficulty": "medium",
+    "tags": [
+      "pca",
+      "dimensionality-reduction",
+      "variance"
+    ],
+    "answerMd": "PCA găsește direcții ortogonale (componente principale) de **varianță maximă**, prin descompunerea valorilor singulare (SVD) / vectorii proprii ai matricei de covarianță pe date centrate.\n\n**Număr de componente**: *explained variance ratio* cumulat (ex. păstrăm 95%), scree plot, sau cross-validation pe task-ul final.\n\n**Utilizări**: reducere de dimensiune, eliminare a corelațiilor, vizualizare 2D, compresie, accelerare.\n\n**Limite**\n- Necesită **scalare** a features-urilor.\n- Este *liniar*; nu prinde structuri neliniare.\n- Componentele sunt greu de interpretat.\n- Varianța mare nu înseamnă relevanță pentru țintă (o direcție cu varianță mică poate fi decisivă).\n- Nu folosește etichetele; la clasificare, LDA poate fi mai potrivit.",
+    "interviewerNote": "Verifică înțelegerea matematică minimă și limitele practice.",
+    "followUps": [
+      "Care e diferența dintre PCA și LDA?"
+    ]
+  },
+  {
+    "id": "ml-unsupervised-5",
+    "text": "Când folosești t-SNE sau UMAP în loc de PCA și ce capcane are interpretarea lor?",
+    "category": "ml-unsupervised",
+    "difficulty": "hard",
+    "tags": [
+      "t-sne",
+      "umap",
+      "pca",
+      "visualization"
+    ],
+    "answerMd": "**PCA** este liniar, determinist, rapid, păstrează structura globală și poate fi aplicat pe date noi. **t-SNE** și **UMAP** sunt neliniare și păstrează în principal *vecinătățile locale*, de aceea dau vizualizări 2D/3D de clustere mult mai clare pentru embeddings sau date complexe.\n\n**Capcane (mai ales la t-SNE)**\n- Distanțele *dintre* clustere și dimensiunea lor nu sunt interpretabile.\n- Rezultatul depinde de `perplexity`, de seed și de inițializare; rulează cu mai multe valori.\n- Nu e potrivit ca preprocesare pentru modele, nu transformă natural puncte noi.\n- Pe seturi mari e lent; se aplică adesea PCA la ~50 dimensiuni înainte.\n- Poate crea clustere aparente din zgomot.\n\nUMAP este de obicei mai rapid, păstrează mai bine structura globală și permite transformarea punctelor noi. Pentru vizualizare t-SNE/UMAP, pentru pipeline de modelare PCA.",
+    "interviewerNote": "Test de maturitate: știe să nu supra-interpreteze o proiecție t-SNE.",
+    "followUps": []
+  },
+  {
+    "id": "ml-unsupervised-6",
+    "text": "Ce sunt regulile de asociere și cum interpretezi support, confidence și lift?",
+    "category": "ml-unsupervised",
+    "difficulty": "medium",
+    "tags": [
+      "association-rules",
+      "apriori",
+      "lift"
+    ],
+    "answerMd": "Regulile de asociere (market basket analysis) găsesc relații de forma `{A} → {B}` în tranzacții.\n\n- **Support(A→B)** = P(A ∩ B): cât de des apar împreună.\n- **Confidence(A→B)** = P(B | A): cât de des apare B când apare A.\n- **Lift** = Confidence / P(B): de câte ori mai probabil e B în prezența lui A față de baza lui. Lift > 1: asociere pozitivă; ≈ 1: independență; < 1: asociere negativă.\n\nConfidence poate induce în eroare dacă B e foarte frecvent; **lift** corectează asta.\n\n**Generare**: *Apriori* (folosește proprietatea anti-monotonă: un itemset frecvent are doar subseturi frecvente) sau **FP-Growth** (arbore FP, fără generare explicită de candidați, mai scalabil). Reglezi pragurile de support/confidence pentru a evita regulile triviale sau prea multe reguli.",
+    "interviewerNote": "Vrea interpretarea corectă a lift-ului și cunoașterea Apriori vs FP-Growth.",
+    "followUps": []
+  },
+  {
+    "id": "ml-metrics-1",
+    "text": "Explică matricea de confuzie, precision, recall și F1. Când preferi fiecare?",
+    "category": "ml-metrics",
+    "difficulty": "easy",
+    "tags": [
+      "precision",
+      "recall",
+      "f1",
+      "confusion-matrix"
+    ],
+    "answerMd": "Matricea de confuzie are TP, FP, FN, TN.\n\n- **Precision** = TP / (TP + FP): din ce am prezis pozitiv, cât e corect.\n- **Recall (sensibilitate)** = TP / (TP + FN): din pozitivele reale, cât am prins.\n- **F1** = media armonică a lui precision și recall.\n- **Accuracy** = (TP + TN) / total, înșelătoare la dezechilibru.\n- Specificitate = TN / (TN + FP); FPR = 1 − specificitate.\n\n**Alegere după cost**\n- Recall când un FN costă mult: screening medical, detecție de fraudă.\n- Precision când un FP costă mult: filtru de spam care șterge mailuri, recomandări scumpe de revizuit.\n- F1 când vrei un singur număr echilibrat pe clase dezechilibrate.\n\nLa multi-class: calculezi per clasă, apoi *macro* (medie simplă), *micro* (agregat global) sau *weighted*.",
+    "interviewerNote": "Verifică formulele și, mai ales, legarea lor de costul real al erorilor.",
+    "followUps": [
+      "De ce nu folosim media aritmetică în loc de cea armonică la F1?"
+    ]
+  },
+  {
+    "id": "ml-metrics-2",
+    "text": "Ce măsoară ROC-AUC și când este mai bun PR-AUC?",
+    "category": "ml-metrics",
+    "difficulty": "medium",
+    "tags": [
+      "roc-auc",
+      "pr-auc",
+      "imbalance"
+    ],
+    "answerMd": "**Curba ROC** reprezintă TPR (recall) vs FPR la toate pragurile. **AUC** este aria de sub ea; interpretare: probabilitatea ca un exemplu pozitiv ales aleator să primească un scor mai mare decât unul negativ. 0.5 = aleator, 1 = perfect. Este independent de prag.\n\n**Problemă la dezechilibru**: FPR se calculează raportat la un număr uriaș de negative, deci un model poate avea ROC-AUC mare și totuși precision foarte slabă.\n\n**PR-AUC** (precision-recall, sau Average Precision) se concentrează pe clasa pozitivă și reflectă mult mai bine performanța când pozitivele sunt rare. Linia de bază a PR este rata pozitivelor, nu 0.5.\n\nPractic: ROC-AUC pentru comparații generale pe date echilibrate, PR-AUC și analiza pragului când clasa de interes e rară.",
+    "interviewerNote": "Vrea să audă de interpretarea probabilistică și de limita ROC la dezechilibru.",
+    "followUps": []
+  },
+  {
+    "id": "ml-metrics-3",
+    "text": "Care sunt metricile principale pentru regresie și când alegi MAE, RMSE sau R²?",
+    "category": "ml-metrics",
+    "difficulty": "medium",
+    "tags": [
+      "regression-metrics",
+      "mae",
+      "rmse"
+    ],
+    "answerMd": "- **MAE**: media erorilor absolute; în unitățile țintei, robust la outlieri, tratează toate erorile liniar.\n- **MSE / RMSE**: penalizează pătratic erorile mari; RMSE e în unitățile țintei. Alegi RMSE când erorile mari sunt disproporționat de costisitoare.\n- **MAPE / sMAPE**: eroare relativă (%), dar instabilă pentru ținte aproape de zero.\n- **R²**: proporția varianței explicate față de predicția „media”. Poate fi negativ pe test; crește mereu la adăugarea de features, de aceea există *R² ajustat*.\n- **Huber loss**: compromis între MAE și MSE.\n\nAlegerea trebuie să reflecte costul de business al erorilor (asimetric? relativ?). Pe lângă scalari, verifică graficul **reziduurilor** și performanța pe segmente.",
+    "interviewerNote": "Verifică dacă alege metrica în funcție de context, nu o singură „metrică magică”.",
+    "followUps": []
+  },
+  {
+    "id": "ml-metrics-4",
+    "text": "Ce înseamnă un p-value de 0.04 și ce NU înseamnă?",
+    "category": "ml-metrics",
+    "difficulty": "hard",
+    "tags": [
+      "p-value",
+      "hypothesis-testing",
+      "statistics"
+    ],
+    "answerMd": "p-value este probabilitatea de a observa un rezultat **cel puțin la fel de extrem** ca cel obținut, *presupunând că ipoteza nulă este adevărată*. Un p = 0.04 înseamnă că, dacă nu există niciun efect, am vedea o asemenea diferență în ~4% din cazuri. La un prag α = 0.05 respingem H₀.\n\n**Ce NU înseamnă**\n- Nu este probabilitatea ca ipoteza nulă să fie adevărată.\n- Nu spune cât de mare sau important e efectul (semnificație statistică ≠ semnificație practică); raportează *effect size* și interval de încredere.\n- Nu este reproductibilitate garantată.\n\n**Capcane**: teste multiple (corecție Bonferroni/FDR), *p-hacking*, opriri premature ale testelor A/B, eșantioane foarte mari care fac efecte minuscule „semnificative”.",
+    "interviewerNote": "Capcană clasică de interviu; interpretarea corectă și lista de erori comune.",
+    "followUps": [
+      "Ce este eroarea de tip I și de tip II?"
+    ]
+  },
+  {
+    "id": "ml-metrics-5",
+    "text": "Când folosești distribuțiile Bernoulli, Binomială, Poisson și Normală?",
+    "category": "ml-metrics",
+    "difficulty": "easy",
+    "tags": [
+      "distributions",
+      "statistics",
+      "probability"
+    ],
+    "answerMd": "- **Bernoulli**: un singur experiment cu două rezultate (click / fără click), parametru p.\n- **Binomială**: numărul de succese în n încercări independente Bernoulli (ex. câți din 100 utilizatori convertesc).\n- **Poisson**: numărul de evenimente rare într-un interval fix, la rată constantă (cereri pe secundă, defecte pe oră); media = varianța.\n- **Normală**: sume/medii de multe efecte mici (teorema limită centrală), erori de măsurare; descrisă de medie și deviație standard.\n\nMai departe: *exponențială* pentru timpul dintre evenimente Poisson, *log-normală* pentru valori pozitive asimetrice (venituri, latențe).\n\nAlegerea distribuției contează pentru teste statistice, intervale de încredere și pentru ipotezele modelului (ex. regresie Poisson pentru date de numărare).",
+    "interviewerNote": "Verifică intuiția practică, nu definiția formală.",
+    "followUps": []
+  },
+  {
+    "id": "ml-metrics-6",
+    "text": "Cum definești și interpretezi metrici de produs precum weekly active users (WAU), retention și conversion rate?",
+    "category": "ml-metrics",
+    "difficulty": "medium",
+    "tags": [
+      "kpi",
+      "metrics",
+      "product-metrics"
+    ],
+    "answerMd": "O metrică bună are o **definiție precisă** (cine e „activ”? ce eveniment contează? ce fereastră de timp?), este măsurabilă și legată de un obiectiv.\n\n- **WAU/DAU/MAU**: utilizatori distincți cu cel puțin o acțiune semnificativă în fereastră. Raportul **DAU/MAU** (stickiness) arată cât de des revin.\n- **Retention**: procentul utilizatorilor dintr-o cohortă care revin după ziua/săptămâna N; se analizează pe **cohorte**, nu pe medii globale.\n- **Conversion rate**: conversii / utilizatori expuși, cu numitor clar definit.\n\n**Atenție**: metrici de vanitate (descărcări totale), efecte de sezonalitate, Simpson's paradox la agregare, metrici-țintă care pot fi manipulate (Goodhart). Combin o metrică principală cu **guardrail metrics** (latență, plângeri, churn).",
+    "interviewerNote": "Verifică rigoarea definițiilor și gândirea pe cohorte, nu doar formule.",
+    "followUps": []
+  },
+  {
+    "id": "ml-metrics-7",
+    "text": "Ce este calibrarea unui model de clasificare și de ce poate fi un model cu AUC mare prost calibrat?",
+    "category": "ml-metrics",
+    "difficulty": "hard",
+    "tags": [
+      "calibration",
+      "probabilities",
+      "evaluation"
+    ],
+    "answerMd": "Un model e **calibrat** dacă, dintre exemplele cu scor ≈ 0.7, aproximativ 70% sunt într-adevăr pozitive, adică scorurile se comportă ca probabilități reale.\n\n**AUC măsoară doar ordonarea** (ranking): orice transformare monotonă a scorurilor lasă AUC neschimbat, dar distruge calibrarea. De aceea poți avea AUC excelent cu probabilități sistematic prea optimiste. Modelele care adesea sunt prost calibrate: boosting, SVM, rețele mari, orice model antrenat pe date re-eșantionate.\n\n**Evaluare**: *reliability diagram* (calibration curve), **Brier score**, ECE.\n**Corectare**: Platt scaling (regresie logistică pe scoruri), isotonic regression, temperature scaling la rețele, pe un set separat de validare.\n\nContează când scorurile se folosesc ca probabilități: decizii pe baza costului așteptat, praguri, risc.",
+    "interviewerNote": "Distinge candidatul avansat: ranking vs probabilități.",
+    "followUps": []
+  },
+  {
+    "id": "ml-deep-learning-1",
+    "text": "Cum antrenează o rețea neuronală: forward pass, loss, backpropagation și gradient descent?",
+    "category": "ml-deep-learning",
+    "difficulty": "easy",
+    "tags": [
+      "neural-network",
+      "backprop",
+      "gradient-descent"
+    ],
+    "answerMd": "1. **Forward pass**: datele trec prin straturi (combinație liniară + activare) până la predicție.\n2. **Loss**: se compară predicția cu ținta (cross-entropy la clasificare, MSE la regresie).\n3. **Backpropagation**: aplicând *regula lanțului*, se calculează gradientul loss-ului față de fiecare parametru, propagând eroarea de la ieșire spre intrare.\n4. **Actualizare**: un optimizator face pasul `θ ← θ − η·∇L`.\n\nSe repetă pe mini-batch-uri pentru mai multe epoci. Backprop este doar calculul eficient al gradientului (diferențiere automată), nu algoritmul de învățare în sine.\n\nAspecte practice: inițializare adecvată, learning rate, normalizare, regularizare, monitorizarea curbelor train/val.",
+    "interviewerNote": "Verifică dacă face distincția între backprop (gradienți) și optimizator (actualizare).",
+    "followUps": [
+      "De ce nu putem folosi doar activări liniare?"
+    ]
+  },
+  {
+    "id": "ml-deep-learning-2",
+    "text": "Compară sigmoid, tanh și ReLU. De ce este ReLU atât de folosit?",
+    "category": "ml-deep-learning",
+    "difficulty": "easy",
+    "tags": [
+      "activation-functions",
+      "relu",
+      "vanishing-gradient"
+    ],
+    "answerMd": "- **Sigmoid** (0,1): bun la ieșirea binară, dar saturează la extreme, deci gradienți aproape zero (*vanishing gradient*); ieșirea nu e centrată pe zero.\n- **Tanh** (−1,1): centrat pe zero, dar tot saturează.\n- **ReLU** `max(0, x)`: ieftin de calculat, gradient 1 pentru x > 0 și deci nu saturează pe partea pozitivă, produce activări rare. Dezavantaj: *dying ReLU* (neuroni blocați pe 0).\n- Variante: Leaky ReLU, GELU/SiLU (folosite în transformers).\n\n**La ieșire**: sigmoid pentru binar, softmax pentru multi-class, liniar pentru regresie.\n\nFără activări neliniare, orice rețea adâncă ar fi echivalentă cu un singur strat liniar.",
+    "interviewerNote": "Vrea legătura activare ↔ vanishing gradients și alegerea pe strat de ieșire.",
+    "followUps": []
+  },
+  {
+    "id": "ml-deep-learning-3",
+    "text": "Cum diferă SGD, SGD cu momentum și Adam? Cum alegi learning rate-ul?",
+    "category": "ml-deep-learning",
+    "difficulty": "medium",
+    "tags": [
+      "optimizers",
+      "adam",
+      "learning-rate"
+    ],
+    "answerMd": "- **SGD**: pas pe gradientul unui mini-batch; simplu, zgomotos, generalizează adesea bine, dar sensibil la learning rate.\n- **Momentum**: acumulează o medie mobilă a gradienților; netezește oscilațiile și accelerează pe direcții consistente.\n- **RMSProp/Adam**: learning rate *adaptiv per parametru*, folosind medii mobile ale gradientului (momentul 1) și ale pătratului gradientului (momentul 2). Converge rapid, bun implicit (lr ≈ 1e-3). **AdamW** separă corect *weight decay* de gradient și este standardul pentru transformers.\n\n**Learning rate**: cel mai important hiperparametru. Practici: *LR range test*, **warmup** urmat de scădere (cosine, step decay), `ReduceLROnPlateau`. Prea mare = divergență sau oscilații; prea mic = convergență lentă sau blocaj.",
+    "interviewerNote": "Vrea înțelegerea intuitivă și practica de scheduling, nu doar formule.",
+    "followUps": []
+  },
+  {
+    "id": "ml-deep-learning-4",
+    "text": "Cum funcționează dropout și ce alte metode de regularizare există la rețele neuronale?",
+    "category": "ml-deep-learning",
+    "difficulty": "easy",
+    "tags": [
+      "dropout",
+      "regularization",
+      "overfitting"
+    ],
+    "answerMd": "**Dropout**: la antrenare, fiecare neuron este dezactivat aleator cu probabilitatea p, la fiecare pas. Forțează rețeaua să nu depindă de neuroni individuali (reduce co-adaptarea) și se comportă ca un ansamblu implicit de sub-rețele. La inferență dropout este oprit (`model.eval()`), iar activările sunt scalate corect (inverted dropout).\n\n**Alte metode**\n- **Weight decay / L2** (AdamW);\n- **early stopping** pe loss de validare;\n- **data augmentation**;\n- mai multe date, model mai mic;\n- **batch/layer normalization** (efect regularizator secundar);\n- label smoothing, mixup.\n\nEroare comună în cod: uitatul de `model.eval()` la validare, ceea ce lasă dropout activ și dă metrici zgomotoase.",
+    "interviewerNote": "Verifică dacă știe diferența train/eval și are un repertoriu de regularizare.",
+    "followUps": []
+  },
+  {
+    "id": "ml-deep-learning-5",
+    "text": "Care este diferența dintre batch normalization și layer normalization?",
+    "category": "ml-deep-learning",
+    "difficulty": "medium",
+    "tags": [
+      "batch-norm",
+      "layer-norm",
+      "normalization"
+    ],
+    "answerMd": "Ambele normalizează activările (medie 0, varianță 1) și apoi aplică parametri învățabili scale/shift, pentru a stabiliza și accelera antrenarea.\n\n- **BatchNorm**: normalizează pe *dimensiunea batch-ului*, per feature/canal. Depinde de batch: la inferență folosește statistici mobile acumulate (running mean/var), funcționează prost cu batch-uri mici sau cu secvențe de lungimi variabile. Standard în CNN.\n- **LayerNorm**: normalizează pe *features-urile unui singur exemplu*; independent de batch size și identic la train și inferență. Standard în transformers și RNN-uri.\n\nAltele: GroupNorm (bun la batch mic în vedere), RMSNorm (varianta simplificată folosită în LLM-uri moderne).\n\nUn beneficiu practic: gradient mai stabil, permite learning rate mai mare.",
+    "interviewerNote": "Se caută axa pe care se normalizează și consecințele la inferență.",
+    "followUps": []
+  },
+  {
+    "id": "ml-deep-learning-6",
+    "text": "Cum funcționează o rețea convoluțională (CNN) și de ce e potrivită pentru imagini?",
+    "category": "ml-deep-learning",
+    "difficulty": "medium",
+    "tags": [
+      "cnn",
+      "convolution",
+      "computer-vision"
+    ],
+    "answerMd": "CNN folosește **filtre (kernels)** mici care alunecă peste imagine, calculând produse scalare; aceiași parametri sunt reutilizați pe toată imaginea.\n\n**Idei cheie**\n- *Conectivitate locală* și *partajare de parametri*: mult mai puțini parametri decât un strat dens.\n- *Echivarianță la translație*: un obiect e detectat oriunde apare.\n- **Pooling** (max/average) reduce rezoluția și oferă invarianță locală.\n- Ierarhie: primele straturi învață muchii, cele mai profunde texturi, apoi părți de obiecte și obiecte.\n\nArhitectura tipică: [conv → activare → norm → pool] × N, apoi straturi dense/softmax. Conexiunile reziduale (ResNet) permit rețele foarte adânci. Pentru date puține se folosește **transfer learning** de la modele pre-antrenate (ImageNet).",
+    "interviewerNote": "Vrea să audă de partajarea parametrilor și de ierarhia de features.",
+    "followUps": []
+  },
+  {
+    "id": "ml-deep-learning-7",
+    "text": "Ce probleme are un RNN simplu și cum le rezolvă LSTM/GRU?",
+    "category": "ml-deep-learning",
+    "difficulty": "medium",
+    "tags": [
+      "rnn",
+      "lstm",
+      "vanishing-gradient",
+      "sequences"
+    ],
+    "answerMd": "Un **RNN** procesează secvența pas cu pas, păstrând o stare ascunsă care transportă contextul. Antrenarea se face prin *backpropagation through time*; gradientul trece prin multe multiplicări repetate, deci apar:\n- **vanishing gradients**: nu poate învăța dependențe pe termen lung;\n- **exploding gradients**: se rezolvă cu *gradient clipping*.\n\n**LSTM** adaugă o *celulă de memorie* și trei porți (input, forget, output) care controlează ce se scrie, se păstrează și se citește; calea aditivă a stării celulei permite gradienților să curgă mai departe. **GRU** este o variantă simplificată cu două porți.\n\nLimite rămase: procesare secvențială (greu de paralelizat) și dependențe foarte lungi. De aceea mecanismele de atenție/transformers le-au înlocuit în mare parte la NLP; RNN-urile se mai folosesc pentru stream-uri mici sau latență foarte mică.",
+    "interviewerNote": "Testează înțelegerea motivului pentru care s-a trecut la LSTM și apoi la atenție.",
+    "followUps": []
+  },
+  {
+    "id": "ml-deep-learning-8",
+    "text": "Ce este transfer learning și când îl folosești?",
+    "category": "ml-deep-learning",
+    "difficulty": "easy",
+    "tags": [
+      "transfer-learning",
+      "fine-tuning",
+      "pretrained"
+    ],
+    "answerMd": "Transfer learning înseamnă să reutilizezi un model pre-antrenat pe o sarcină mare (ImageNet, corpus de text) pentru o sarcină nouă, cu mai puține date.\n\n**Două moduri**\n- **Feature extraction**: înghețăm backbone-ul și antrenăm doar un cap nou (clasificator) pe features extrase.\n- **Fine-tuning**: deblocăm parțial sau total straturile și continuăm antrenarea cu un learning rate mic.\n\n**Când**: date puține pe task-ul țintă, domenii înrudite cu cel de pre-antrenare, resurse limitate. Cu cât datele țintă sunt mai multe și mai diferite de sursă, cu atât se deblochează mai multe straturi.\n\nRiscuri: *catastrophic forgetting*, nepotrivire de domeniu (domain shift), licențe ale modelelor.",
+    "interviewerNote": "Caută distincția feature extraction vs fine-tuning și criteriile de alegere.",
+    "followUps": []
+  },
+  {
+    "id": "ml-deep-learning-9",
+    "text": "Ce este un autoencoder și cum se compară cu PCA? Ce aduce un VAE în plus?",
+    "category": "ml-deep-learning",
+    "difficulty": "hard",
+    "tags": [
+      "autoencoder",
+      "dimensionality-reduction",
+      "representation"
+    ],
+    "answerMd": "Un **autoencoder** are un *encoder* care comprimă intrarea într-un cod latent de dimensiune mică și un *decoder* care o reconstruiește; se antrenează minimizând eroarea de reconstrucție. Cu activări liniare și MSE, este echivalent cu PCA; cu activări neliniare învață manifolduri neliniare.\n\n**Utilizări**: reducere de dimensiune, denoising (variantă *denoising AE*), detecție de anomalii (eroare mare de reconstrucție), pre-antrenare.\n\n**VAE (Variational Autoencoder)**: encoder-ul produce parametri ai unei distribuții (medie, varianță), iar loss-ul adaugă un termen **KL** care apropie spațiul latent de o distribuție normală. Rezultatul este un spațiu latent continuu din care se poate *eșantiona* pentru generare.\n\nUn autoencoder cu cod prea mare poate învăța identitatea, deci trebuie constrâns (bottleneck, regularizare, zgomot).",
+    "interviewerNote": "Evaluează înțelegerea relației cu PCA și a ideii generative din VAE.",
+    "followUps": []
+  },
+  {
+    "id": "ml-deep-learning-10",
+    "text": "Antrenezi o rețea și loss-ul nu scade sau devine NaN. Cum depanezi sistematic?",
+    "category": "ml-deep-learning",
+    "difficulty": "hard",
+    "tags": [
+      "training-debugging",
+      "overfitting",
+      "learning-rate"
+    ],
+    "answerMd": "Procedez de la simplu la complex:\n\n1. **Sanity checks**: overfit pe un batch mic (10–100 exemple); dacă nu poate, există bug. Verifică loss-ul inițial așteptat (`ln(C)` la C clase).\n2. **Date**: etichete aliniate cu intrările, normalizare corectă, augmentări vizualizate, fără NaN/Inf în input.\n3. **Learning rate**: prea mare dă divergență sau NaN; încearcă un LR range test și warmup.\n4. **Stabilitate numerică**: gradient clipping, loss-uri stabile (`BCEWithLogits`, `log_softmax`), mixed precision cu loss scaling.\n5. **Cod**: `model.train()/eval()`, `zero_grad()`, funcția de loss corectă pentru activarea finală, inițializare.\n6. **Monitorizare**: norma gradienților, distribuții de activări/greutăți, curbe train vs val.\n\nDoar după ce modelul poate memora un batch mic, trec la reglaj de arhitectură și hiperparametri.",
+    "interviewerNote": "Vrea o metodologie de depanare, nu o listă de presupuneri.",
+    "followUps": [
+      "Cum recunoști vanishing vs exploding gradients din log-uri?"
+    ]
+  },
+  {
+    "id": "ml-deep-learning-11",
+    "text": "PyTorch vs TensorFlow: care sunt diferențele practice și ce ai alege?",
+    "category": "ml-deep-learning",
+    "difficulty": "easy",
+    "tags": [
+      "pytorch",
+      "tensorflow",
+      "frameworks"
+    ],
+    "answerMd": "- **PyTorch**: grafuri dinamice (eager), cod apropiat de Python, debugging ușor, dominant în cercetare și în ecosistemul LLM (Hugging Face, majoritatea modelelor publice). Producție prin TorchScript/`torch.compile`, ONNX, TorchServe sau servere dedicate (Triton, vLLM).\n- **TensorFlow/Keras**: ecosistem matur de deployment (TF Serving, TF Lite pentru mobile, TF.js), bun pentru pipeline-uri end-to-end tradiționale; mai puțin folosit în proiecte noi de cercetare. **JAX** câștigă teren la scară mare și la cercetare.\n\n**Alegerea** depinde de echipă și de țintă: pentru proiecte noi, în special cu modele pre-antrenate sau LLM, PyTorch este alegerea implicită; TensorFlow rămâne rezonabil pentru mobile/edge sau când infrastructura existentă îl cere.\n\nDiferența de performanță între ele este de obicei mică; contează mai mult calitatea datelor și a codului.",
+    "interviewerNote": "Vrea o opinie argumentată, nu o sentință dogmatică.",
+    "followUps": []
+  },
+  {
+    "id": "ml-nlp-1",
+    "text": "Ce sunt tokenizarea, Bag of Words și TF-IDF și care sunt limitările lor?",
+    "category": "ml-nlp",
+    "difficulty": "easy",
+    "tags": [
+      "tokenization",
+      "bow",
+      "tf-idf"
+    ],
+    "answerMd": "**Tokenizarea** împarte textul în unități (cuvinte, subcuvinte, caractere); de obicei urmează lowercasing, eliminarea stopwords, stemming/lemmatizare.\n\n**Bag of Words**: reprezintă documentul ca vector de frecvențe ale cuvintelor din vocabular; ignoră ordinea.\n\n**TF-IDF**: `tf · idf`, unde `idf = log(N / df)`. Dă pondere mare cuvintelor frecvente în document, dar rare în corpus, și reduce importanța cuvintelor comune („și”, „the”).\n\n**Limitări**: vectori mari și rari, ordinea și contextul se pierd, nu surprind sinonimia sau sensul (*bank* râu vs bancă), vocabular fix (cuvinte noi = OOV). Totuși TF-IDF + regresie logistică rămâne un baseline foarte puternic și ieftin, și baza lui BM25 în căutare.",
+    "interviewerNote": "Baseline-urile clasice; vrea limitările și legătura cu căutarea.",
+    "followUps": []
+  },
+  {
+    "id": "ml-nlp-2",
+    "text": "Cum funcționează word2vec și ce îl deosebește de TF-IDF?",
+    "category": "ml-nlp",
+    "difficulty": "hard",
+    "tags": [
+      "word2vec",
+      "embeddings",
+      "distributional-semantics"
+    ],
+    "answerMd": "**Word2vec** învață vectori *denși* (100–300 dimensiuni) pentru cuvinte, pe baza ipotezei distribuționale: cuvintele din contexte similare au sensuri similare.\n\n- **Skip-gram**: prezice cuvintele din context pornind de la cuvântul central; bun pentru cuvinte rare.\n- **CBOW**: prezice cuvântul central din context; mai rapid.\n- Antrenare eficientă prin *negative sampling*.\n\nRezultat: cuvintele similare ajung apropiate (cosine), iar relațiile apar ca direcții (rege − bărbat + femeie ≈ regină).\n\n**Față de TF-IDF**: vectori denși și mici, capturează similaritate semantică; dar este *static* (un singur vector per cuvânt, fără dezambiguizare după context) și necesită un corpus de antrenare. Modelele contextuale (BERT, LLM) rezolvă polisemia. GloVe și fastText (subcuvinte, tratează OOV) sunt alternative.",
+    "interviewerNote": "Vrea mecanismul de antrenare și limita „un vector per cuvânt”.",
+    "followUps": []
+  },
+  {
+    "id": "ml-nlp-3",
+    "text": "Ce este Named Entity Recognition și cum se compară cu analiza de sentiment ca tip de problemă?",
+    "category": "ml-nlp",
+    "difficulty": "medium",
+    "tags": [
+      "ner",
+      "sentiment",
+      "sequence-labeling"
+    ],
+    "answerMd": "**NER** identifică și clasifică mențiuni de entități în text (persoană, organizație, locație, dată) și este o problemă de **sequence labeling**: fiecare token primește o etichetă, de obicei în schema BIO (`B-ORG`, `I-ORG`, `O`). Abordări: reguli/gazetteers, CRF, BiLSTM-CRF, iar azi modele transformer fine-tuned (sau LLM cu prompt și ieșire structurată). Evaluare: precision/recall/F1 la nivel de **entitate** (span exact).\n\n**Analiza de sentiment** este de obicei **clasificare de text** la nivel de document sau propoziție (pozitiv/negativ/neutru), sau la nivel de aspect (ABSA). Dificultăți: ironie, negații, domeniu.\n\nDiferența: NER produce etichete pe fiecare token (structură), sentimentul produce o etichetă pe unitate de text. Pentru ambele, baseline-ul clasic este TF-IDF/features + model liniar, iar azi fine-tuning de transformer.",
+    "interviewerNote": "Verifică dacă distinge sequence labeling de clasificare de text.",
+    "followUps": []
+  },
+  {
+    "id": "ml-rl-1",
+    "text": "Ce este reinforcement learning și care sunt componentele principale (agent, mediu, stare, acțiune, recompensă, politică)?",
+    "category": "ml-rl",
+    "difficulty": "easy",
+    "tags": [
+      "reinforcement-learning",
+      "mdp",
+      "basics"
+    ],
+    "answerMd": "În RL un **agent** interacționează secvențial cu un **mediu**: la fiecare pas observă o **stare** *s*, alege o **acțiune** *a* conform unei **politici** π(a|s), primește o **recompensă** *r* și trece într-o stare nouă. Scopul: maximizarea **returnului cumulat actualizat** `Σ γᵗ rₜ` (γ = factor de discount).\n\nFormalism: **MDP** (stări, acțiuni, tranziții, recompense, γ).\nAlte concepte: **value function** V(s) și Q(s,a) (recompensa așteptată), model al mediului (opțional).\n\n**Față de învățarea supervizată**: nu există etichete corecte per pas, recompensa este rară și întârziată (*credit assignment*), iar datele depind de propriile acțiuni ale agentului. Aplicații: jocuri, robotică, recomandări, RLHF pentru LLM-uri.",
+    "interviewerNote": "Verifică vocabularul de bază și diferența față de supervizat.",
+    "followUps": []
+  },
+  {
+    "id": "ml-rl-2",
+    "text": "Cum funcționează Q-learning și ce înseamnă că este un algoritm off-policy?",
+    "category": "ml-rl",
+    "difficulty": "medium",
+    "tags": [
+      "q-learning",
+      "temporal-difference",
+      "off-policy"
+    ],
+    "answerMd": "Q-learning învață funcția **Q(s,a)** = recompensa viitoare așteptată dacă faci acțiunea *a* în starea *s* și apoi acționezi optim. Actualizare (temporal difference):\n\n```\nQ(s,a) ← Q(s,a) + α · [ r + γ · max_a' Q(s',a') − Q(s,a) ]\n```\n\nPolitica extrasă este greedy: `argmax_a Q(s,a)`. În practică se folosește *ε-greedy* pentru explorare.\n\n**Off-policy**: valoarea țintă folosește `max` (politica optimă), indiferent de acțiunea efectiv aleasă la explorare; deci învață politica optimă în timp ce se comportă altfel. **On-policy** (ex. SARSA) evaluează chiar politica pe care o urmează.\n\nTabelul Q nu scalează la spații mari; **DQN** înlocuiește tabelul cu o rețea neuronală, folosind *experience replay* și o *target network* pentru stabilitate.",
+    "interviewerNote": "Vrea formula, intuiția TD și distincția on/off-policy.",
+    "followUps": [
+      "De ce are DQN nevoie de experience replay?"
+    ]
+  },
+  {
+    "id": "ml-rl-3",
+    "text": "Ce este compromisul exploration vs exploitation și cum îl gestionezi?",
+    "category": "ml-rl",
+    "difficulty": "easy",
+    "tags": [
+      "exploration",
+      "exploitation",
+      "epsilon-greedy"
+    ],
+    "answerMd": "**Exploitation**: alegi acțiunea care pare cea mai bună după cunoștințele curente. **Exploration**: încerci acțiuni noi pentru a descoperi altele potențial mai bune. Doar exploatare te blochează într-un optim local; doar explorare nu câștigă recompensă.\n\n**Strategii**\n- **ε-greedy**: cu probabilitatea ε acțiune aleatoare, altfel cea mai bună; ε scade în timp.\n- **Softmax/Boltzmann**: acțiuni alese proporțional cu valoarea lor.\n- **UCB** (Upper Confidence Bound) și **Thompson sampling**: favorizează acțiunile incerte, standard la *multi-armed bandits*.\n- Bonusuri de curiozitate/count-based, entropy regularization (policy gradient).\n\nExemplu de produs: A/B-testing adaptiv și recomandări folosesc bandits tocmai pentru acest echilibru.",
+    "interviewerNote": "Vrea strategii concrete și exemple reale, nu doar definiții.",
+    "followUps": []
+  },
+  {
+    "id": "ml-rl-4",
+    "text": "Compară metodele value-based (Q-learning/DQN) cu policy gradient și actor-critic. Unde apare RL în LLM-uri?",
+    "category": "ml-rl",
+    "difficulty": "hard",
+    "tags": [
+      "policy-gradient",
+      "value-based",
+      "ppo",
+      "rlhf"
+    ],
+    "answerMd": "**Value-based** (Q-learning, DQN): învață Q(s,a) și derivă politica prin argmax. Eficient în acțiuni discrete; nu merge direct la acțiuni continue.\n\n**Policy gradient** (REINFORCE): optimizează direct parametrii politicii `θ` urmând `∇ E[R]`. Funcționează cu acțiuni continue și politici stocastice, dar are **varianță mare** a gradientului și e mai puțin eficient la date.\n\n**Actor-critic** (A2C, PPO, SAC): un *actor* (politica) + un *critic* (value function) care reduce varianța prin baseline/avantaj. **PPO** limitează mărimea actualizării politicii (clipping) pentru stabilitate și este foarte folosit.\n\n**În LLM-uri**: **RLHF** antrenează un reward model din preferințe umane și apoi optimizează modelul cu PPO (sau variante precum GRPO), cu o penalizare KL față de modelul de bază; DPO obține un efect similar fără RL explicit. Aceeași idee apare la antrenarea cu recompense verificabile pentru raționament.",
+    "interviewerNote": "Test avansat: taxonomia algoritmilor și legătura cu alinierea LLM-urilor.",
+    "followUps": []
+  },
+  {
+    "id": "ml-production-1",
+    "text": "Ce tipuri de drift există și cum le monitorizezi după deployment?",
+    "category": "ml-production",
+    "difficulty": "medium",
+    "tags": [
+      "drift",
+      "monitoring",
+      "distribution-shift"
+    ],
+    "answerMd": "- **Data (covariate) drift**: se schimbă distribuția lui P(X), dar relația X → y rămâne.\n- **Concept drift**: se schimbă relația P(y|X) (comportamentul utilizatorilor, fraudă nouă).\n- **Label/prior drift**: se schimbă P(y).\n- **Upstream/schema drift**: surse de date schimbate, unități, câmpuri lipsă, bug-uri de pipeline.\n\n**Monitorizare**\n- Statistici per feature și per predicție comparate cu o fereastră de referință: PSI, KS-test, Jensen-Shannon, rate de valori lipsă.\n- Distribuția scorurilor modelului.\n- Metrici de performanță când sosesc etichetele (adesea cu întârziere) sau proxy-uri.\n- Alerte cu praguri și sezonalitate luată în calcul.\n\n**Răspuns**: investigare, retrain programat sau declanșat, fallback/rollback, shadow deploy al noului model. Nu orice drift degradează performanța; prioritizează driftul pe features importante și cel corelat cu scăderea metricilor.",
+    "interviewerNote": "Caută taxonomia și, mai ales, un plan operațional, nu doar numele testelor.",
+    "followUps": [
+      "Cum prioritizezi semnalele de drift ca să nu fii inundat de alerte false?"
+    ]
+  },
+  {
+    "id": "ml-production-2",
+    "text": "Modelul arată mai bine offline, dar metricile online nu se îmbunătățesc sau scad. Care sunt primele verificări?",
+    "category": "ml-production",
+    "difficulty": "hard",
+    "tags": [
+      "offline-evaluation",
+      "online-evaluation",
+      "ab-testing"
+    ],
+    "answerMd": "1. **Leakage / nepotrivire de date**: setul offline conține informație indisponibilă online (features calculate în viitor), sau distribuția diferă de cea din producție (*train-serving skew*). Compar distribuțiile de features offline vs online.\n2. **Pipeline de serving**: același preprocesing, aceleași versiuni de features, valori lipsă/latență care schimbă inputul; teste de paritate pe aceleași exemple.\n3. **Metrica offline nu corespunde obiectivului de business**: AUC/accuracy ≠ click/venit; efecte de poziție, feedback loop, selection bias (loguri generate de modelul vechi).\n4. Probleme ale experimentului: putere statistică, durată, novelty effect, contaminare între grupuri, segmente cu efecte opuse.\n\n**Remediere**: interleaving sau counterfactual/off-policy evaluation, shadow deployment, canary, replay pe trafic real, definirea unei metrici offline mai bine corelate cu cea online.",
+    "interviewerNote": "Test de experiență reală: verificări sistematice, în ordine, nu răspunsuri vagi.",
+    "followUps": []
+  },
+  {
+    "id": "ml-production-3",
+    "text": "Ce metrici și praguri incluzi când spui că un model „respectă SLO-ul”?",
+    "category": "ml-production",
+    "difficulty": "medium",
+    "tags": [
+      "slo",
+      "latency",
+      "serving"
+    ],
+    "answerMd": "SLO-ul unui sistem ML combină criterii de **serviciu** și de **calitate**:\n\n- **Latență**: p50/p95/p99 la inferență (ex. p95 < 200 ms), nu doar media.\n- **Disponibilitate** / rată de erori (ex. 99.9%).\n- **Throughput** și cost per 1000 de predicții.\n- **Calitate**: o metrică de performanță pe un set de referință sau pe trafic etichetat (ex. recall ≥ 0.9 la precision ≥ 0.8), calibrare.\n- **Prospețime** a modelului și a features-urilor; rată de drift sub prag.\n- **Echitate**/performanță pe segmente critice, nu doar medie globală.\n\nSe definesc *error budget*, alerte și acțiuni la încălcare (rollback, fallback la un model simplu). Un model bun offline, dar care încalcă latența, nu respectă SLO-ul.",
+    "interviewerNote": "Vrea să vadă gândire de inginerie: percentile, calitate și cost împreună.",
+    "followUps": []
+  },
+  {
+    "id": "ml-production-4",
+    "text": "Cum decizi între un model simplu și unul complex pentru un sistem ML de producție?",
+    "category": "ml-production",
+    "difficulty": "easy",
+    "tags": [
+      "model-selection",
+      "complexity",
+      "tradeoffs"
+    ],
+    "answerMd": "Pornesc cu un **baseline simplu** și măsor câștigul marginal al complexității în raport cu costurile ei.\n\n**Criterii**\n- *Câștig de metrică* semnificativ statistic și relevant pentru business, nu doar +0.2% AUC.\n- *Latență și cost* de serving (CPU vs GPU, memorie).\n- *Interpretabilitate* și cerințe de reglementare/audit.\n- *Mentenanță*: pipeline, monitorizare, reantrenare, dependențe.\n- *Robustețe*: sensibilitatea la drift, comportament pe cazuri extreme, calibrare.\n- *Volum de date*: modelele complexe au nevoie de mai multe.\n\nDacă modelul complex bate baseline-ul doar marginal, îl aleg pe cel simplu; dacă diferența e mare, pot folosi distilare sau o cascadă (model ieftin primul, model scump doar pentru cazurile incerte). Decizia o validez cu un A/B test, nu doar offline.",
+    "interviewerNote": "Caută judecata de inginer: nu „cel mai bun scor”, ci cost-beneficiu.",
+    "followUps": []
+  },
+  {
+    "id": "ml-production-5",
+    "text": "Loss-ul de train scade lin, dar cel de validare oscilează puternic. Care sunt cauzele probabile și cum le diferențiezi?",
+    "category": "ml-production",
+    "difficulty": "hard",
+    "tags": [
+      "training-dynamics",
+      "validation",
+      "debugging"
+    ],
+    "answerMd": "**Cauze posibile**\n1. **Set de validare mic sau nereprezentativ**: zgomot de eșantionare; metricile variază mult chiar fără schimbări reale.\n2. **Learning rate prea mare** sau fără scheduling: modelul sare în jurul minimului pe validare.\n3. **Batch norm cu batch-uri mici** sau statistici diferite între train și eval.\n4. **Overfitting incipient** + date de validare cu distribuție diferită de train.\n5. Dropout/augmentări active la validare (bug `eval()`).\n6. Exemple dificile sau etichete zgomotoase în validare.\n\n**Cum le separ**\n- Calculez *intervale de încredere* (bootstrap) pe metrica de validare; dacă oscilația e în interval, e zgomot.\n- Reduc learning rate-ul sau aplic decay; dacă oscilația dispare, era LR.\n- Măresc validarea sau fac CV; evaluez cu mai multe seed-uri.\n- Mediez greutăți (EMA) sau urmăresc media mobilă a loss-ului.\n- Compar distribuțiile train vs val.",
+    "interviewerNote": "Test de raționament diagnostic: ipoteze, apoi experimente care le separă.",
+    "followUps": [
+      "Ce pattern din log-uri indică overfitting și nu zgomot de validare?"
+    ]
+  },
+  {
+    "id": "ml-production-6",
+    "text": "Cum lansezi în siguranță o nouă versiune de model în producție?",
+    "category": "ml-production",
+    "difficulty": "easy",
+    "tags": [
+      "mlops",
+      "deployment",
+      "canary",
+      "shadow"
+    ],
+    "answerMd": "Scopul este să limitezi riscul și să poți reveni rapid.\n\n1. **Validare offline** pe un set de referință (inclusiv segmente critice) și teste de regresie față de modelul curent.\n2. **Shadow deployment**: noul model primește trafic real, dar răspunsurile lui nu sunt servite; compari predicțiile și latența.\n3. **Canary release**: 1–5% din trafic, monitorizare pe metrici de business și tehnice, apoi extindere treptată.\n4. **A/B test** pentru a măsura impactul cauzal când metrica e relevantă.\n5. **Rollback** automat/rapid la depășirea unui prag; modelele sunt versionate (registry) împreună cu datele și codul de antrenare.\n\nPlus: paritate între feature-urile de training și serving (feature store), monitorizare continuă a drift-ului și reantrenare programată.",
+    "interviewerNote": "Verifică familiaritatea cu practicile MLOps de bază și cu limitarea riscului.",
+    "followUps": []
+  }
+]

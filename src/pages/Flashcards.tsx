@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useAppStore, useAllQuestions } from '../store/useAppStore';
+import { useAppStore, useAllQuestions, useDomain } from '../store/useAppStore';
 import { isDue, type Rating } from '../lib/scheduler';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { CategoryBadge, DifficultyBadge, Card, EmptyState, PrimaryButton, SecondaryButton } from '../components/Shared';
 import { robotDeschis, robotReact } from '../lib/robotelInit';
 import type { Category } from '../data/types';
-import { CATEGORIES, CATEGORY_LABELS } from '../data/types';
 
 const RATING_KEYS: Record<string, Rating> = { '1': 'again', '2': 'hard', '3': 'good', '4': 'easy' };
 
@@ -18,6 +17,7 @@ const RATING_BUTTONS: { rating: Rating; label: string; key: string; style: strin
 
 export function Flashcards() {
   const allQuestions = useAllQuestions();
+  const domain = useDomain();
   const progressOf = useAppStore((s) => s.progressOf);
   const rate = useAppStore((s) => s.rate);
   const [category, setCategory] = useState<Category | 'all'>('all');
@@ -84,9 +84,9 @@ export function Flashcards() {
             }}
           >
             <option value="all">Toate</option>
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {CATEGORY_LABELS[c]}
+            {domain.categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
               </option>
             ))}
           </select>

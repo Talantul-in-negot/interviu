@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useAppStore, useAllQuestions } from '../store/useAppStore';
+import { useAppStore, useAllQuestions, useDomain } from '../store/useAppStore';
 import { buildSession, recordAnswer, summarize, type MockSessionState } from '../lib/mockSession';
 import type { Rating } from '../lib/scheduler';
-import { CATEGORIES, CATEGORY_LABELS, type Category } from '../data/types';
+import type { Category } from '../data/types';
 import { CategoryBadge, DifficultyBadge, Card, PrimaryButton, SecondaryButton, EmptyState } from '../components/Shared';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { AIFeedbackButton } from '../components/AIFeedbackButton';
@@ -12,6 +12,7 @@ const COUNT_OPTIONS = [5, 10, 20] as const;
 
 export function MockInterview() {
   const allQuestions = useAllQuestions();
+  const domain = useDomain();
   const rate = useAppStore((s) => s.rate);
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
@@ -90,9 +91,9 @@ export function MockInterview() {
               onChange={(e) => setCategory(e.target.value as Category | 'all')}
             >
               <option value="all">Toate</option>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {CATEGORY_LABELS[c]}
+              {domain.categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
                 </option>
               ))}
             </select>
