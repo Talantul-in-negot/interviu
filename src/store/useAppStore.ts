@@ -5,9 +5,28 @@ import { CATEGORY_LABELS, type Question } from '../data/types';
 import { DEFAULT_DOMAIN, DOMAIN_BY_ID, DOMAIN_OF_CATEGORY, isDomainId, type DomainId } from '../data/domains';
 import { bucurie, statRaspuns } from '../lib/statistici';
 import type { AppSettings, QuestionProgress, ReviewLogEntry } from '../data/progress';
-import { DEFAULT_SETTINGS, EMPTY_PROGRESS } from '../data/progress';
+import { DEFAULT_SETTINGS, EMPTY_PROGRESS, clampTimerSeconds } from '../data/progress';
 import { review, type Rating } from '../lib/scheduler';
 import { buildExport, validateImport, type ExportedData } from '../lib/storage';
+
+// The API key is kept only for the open tab: this origin (talantul-in-negot.github.io) is shared with the other apps,
+// which could read anything written to localStorage.
+const KEY_SLOT = 'interviewprep-ai-key';
+const readKey = (): string => {
+  try {
+    return sessionStorage.getItem(KEY_SLOT) ?? '';
+  } catch {
+    return '';
+  }
+};
+const writeKey = (key: string): void => {
+  try {
+    if (key) sessionStorage.setItem(KEY_SLOT, key);
+    else sessionStorage.removeItem(KEY_SLOT);
+  } catch {
+    /* private mode: the key then lasts only until the page is reloaded */
+  }
+};
 
 let sirCorecte = 0; // câte întrebări la rând au fost ținute minte (în sesiunea curentă)
 const seedModules = import.meta.glob<Question[]>('../data/questions.*.json', { eager: true, import: 'default' });
@@ -44,7 +63,7 @@ export const useAppStore = create<AppState>()(
       customQuestions: [],
       progress: {},
       reviewLog: [],
-      settings: DEFAULT_SETTINGS,
+      settings: { ...DEFAULT_SETTINGS, aiApiKey: readKey() },
       domain: DEFAULT_DOMAIN,
 
       setDomain: (domain) => set({ domain }),
@@ -91,6 +110,7 @@ export const useAppStore = create<AppState>()(
       },
 
       updateSettings: (patch) => {
+        if (patch.aiApiKey !== undefined) writeKey(patch.aiApiKey);
         set((s) => ({ settings: { ...s.settings, ...patch } }));
       },
 
@@ -116,12 +136,24 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'interviewprep-store',
+      partialize: (s) => ({ ...s, settings: { ...s.settings, aiApiKey: '' } }), // never written to localStorage
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<AppState>;
         const customQuestions = (p.customQuestions ?? []).map((q) =>
           DOMAIN_OF_CATEGORY[q.category] ? q : { ...q, category: 'py-basics' },
         );
-        return { ...current, ...p, customQuestions, domain: isDomainId(p.domain) ? p.domain : current.domain };
+        // a key saved by an older version moves to the tab's session storage; the next write drops it from localStorage
+        if (p.settings?.aiApiKey) {
+          writeKey(p.settings.aiApiKey);
+          queueMicrotask(() => useAppStore.setState({}));
+        }
+        const settings = {
+          ...DEFAULT_SETTINGS,
+          ...p.settings,
+          aiApiKey: readKey(),
+          mockTimerSeconds: clampTimerSeconds(p.settings?.mockTimerSeconds ?? DEFAULT_SETTINGS.mockTimerSeconds),
+        };
+        return { ...current, ...p, customQuestions, settings, domain: isDomainId(p.domain) ? p.domain : current.domain };
       },
     },
   ),

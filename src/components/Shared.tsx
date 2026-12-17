@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import type { CategoryDef } from '../data/domains';
+import { MIN_TIMER_SECONDS, clampTimerSeconds } from '../data/progress';
 import type { Category, Difficulty } from '../data/types';
 import { CATEGORY_LABELS } from '../data/types';
 
@@ -118,5 +120,32 @@ export function CategoryOptions({ categories }: { categories: CategoryDef[] }) {
         ),
       )}
     </>
+  );
+}
+
+/**
+ * Seconds-per-question field. The text is kept as typed and checked when you leave the field (or press Enter),
+ * so you can clear it and retype a number; an empty field goes back to the previous value.
+ */
+export function TimerSecondsInput({ value, onCommit, className }: { value: number; onCommit: (seconds: number) => void; className?: string }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const n = text.trim() === '' ? value : clampTimerSeconds(Number(text), value);
+    setText(String(n));
+    if (n !== value) onCommit(n);
+  };
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      min={MIN_TIMER_SECONDS}
+      step={15}
+      className={className}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && commit()}
+    />
   );
 }

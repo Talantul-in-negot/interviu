@@ -3,7 +3,8 @@ import { useAppStore, useAllQuestions, useDomain } from '../store/useAppStore';
 import { buildSession, recordAnswer, summarize, type MockSessionState } from '../lib/mockSession';
 import type { Rating } from '../lib/scheduler';
 import type { Category } from '../data/types';
-import { CategoryBadge, CategoryOptions, DifficultyBadge, Card, PrimaryButton, SecondaryButton, EmptyState } from '../components/Shared';
+import { CategoryBadge, CategoryOptions, DifficultyBadge, Card, PrimaryButton, SecondaryButton, EmptyState, TimerSecondsInput } from '../components/Shared';
+import { clampTimerSeconds } from '../data/progress';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { AIFeedbackButton } from '../components/AIFeedbackButton';
 import { bucurie } from '../lib/statistici';
@@ -39,15 +40,16 @@ export function MockInterview() {
   }, [secondsLeft, session, revealed]);
 
   function start() {
+    const seconds = clampTimerSeconds(settings.mockTimerSeconds); // also protects a bad value saved earlier
     const s = buildSession(allQuestions, {
       count: settings.mockQuestionCount,
       category,
-      timerSeconds: settings.mockTimerSeconds,
+      timerSeconds: seconds,
     });
     setSession(s);
     setRevealed(false);
     setNotes('');
-    setSecondsLeft(settings.mockTimerSeconds);
+    setSecondsLeft(seconds);
     setStartedAt(Date.now());
   }
 
@@ -60,7 +62,7 @@ export function MockInterview() {
     setSession(next);
     setRevealed(false);
     setNotes('');
-    setSecondsLeft(settings.mockTimerSeconds);
+    setSecondsLeft(clampTimerSeconds(settings.mockTimerSeconds));
     setStartedAt(Date.now());
   }
 
@@ -96,16 +98,10 @@ export function MockInterview() {
           </label>
           <label className="flex flex-col gap-1 text-sm">
             Timp per întrebare (secunde)
-            <input
-              type="number"
-              min={15}
-              step={15}
+            <TimerSecondsInput
               className="focus-ring rounded-lg border border-mint-300 bg-white px-2 py-2 dark:border-mint-700 dark:bg-mint-950"
               value={settings.mockTimerSeconds}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isFinite(n)) updateSettings({ mockTimerSeconds: Math.max(15, n) });
-              }}
+              onCommit={(n) => updateSettings({ mockTimerSeconds: n })}
             />
           </label>
           <PrimaryButton onClick={start}>Începe interviul</PrimaryButton>

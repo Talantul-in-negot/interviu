@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAppStore, useAllQuestions, useDomain } from '../store/useAppStore';
+import { EMPTY_PROGRESS } from '../data/progress';
 import { isDue, type Rating } from '../lib/scheduler';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { CategoryBadge, CategoryOptions, DifficultyBadge, Card, EmptyState, PrimaryButton, SecondaryButton } from '../components/Shared';
@@ -18,7 +19,7 @@ const RATING_BUTTONS: { rating: Rating; label: string; key: string; style: strin
 export function Flashcards() {
   const allQuestions = useAllQuestions();
   const domain = useDomain();
-  const progressOf = useAppStore((s) => s.progressOf);
+  const progress = useAppStore((s) => s.progress); // the data itself: a stable function would never refresh the queue after a rating
   const rate = useAppStore((s) => s.rate);
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [revealed, setRevealed] = useState(false);
@@ -27,13 +28,13 @@ export function Flashcards() {
   const queue = useMemo(() => {
     const now = new Date();
     const due = allQuestions.filter(
-      (q) => (category === 'all' || q.category === category) && isDue(progressOf(q.id).scheduling, now),
+      (q) => (category === 'all' || q.category === category) && isDue((progress[q.id] ?? EMPTY_PROGRESS).scheduling, now),
     );
     // Cards skipped (not rated) this session go to the back of the queue instead of disappearing.
     const rest = due.filter((q) => !skipped.has(q.id));
     const back = due.filter((q) => skipped.has(q.id));
     return [...rest, ...back];
-  }, [allQuestions, progressOf, category, skipped]);
+  }, [allQuestions, progress, category, skipped]);
 
   const current = queue[0];
 

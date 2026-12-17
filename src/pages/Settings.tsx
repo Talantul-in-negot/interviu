@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useAppStore } from '../store/useAppStore';
-import { Card, PrimaryButton, SecondaryButton, ErrorState } from '../components/Shared';
+import { Card, PrimaryButton, SecondaryButton, ErrorState, TimerSecondsInput } from '../components/Shared';
 
 export function Settings() {
   const settings = useAppStore((s) => s.settings);
@@ -57,13 +57,10 @@ export function Settings() {
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Timp implicit per întrebare (secunde)
-          <input
-            type="number"
-            min={15}
-            step={15}
+          <TimerSecondsInput
             className="focus-ring w-32 rounded-lg border border-mint-300 bg-white px-2 py-2 dark:border-mint-700 dark:bg-mint-950"
             value={settings.mockTimerSeconds}
-            onChange={(e) => updateSettings({ mockTimerSeconds: Number(e.target.value) })}
+            onCommit={(n) => updateSettings({ mockTimerSeconds: n })}
           />
         </label>
       </Card>
@@ -71,8 +68,8 @@ export function Settings() {
       <Card className="flex flex-col gap-3">
         <h2 className="font-semibold">Feedback AI (opțional)</h2>
         <p className="text-sm text-mint-600 dark:text-mint-400">
-          Dezactivat implicit. Cheia API e salvată doar local, în browser, și e trimisă direct
-          către furnizorul ales — niciodată altundeva, și nu e inclusă în export.
+          Dezactivat implicit. Cheia API rămâne doar cât timp ține fila deschisă: nu se scrie pe disc, nu e
+          inclusă în export și e trimisă direct către furnizorul ales — niciodată altundeva. La o sesiune nouă o introduci din nou.
         </p>
         <label className="flex items-center gap-2 text-sm">
           <input
