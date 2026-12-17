@@ -3,3 +3,7 @@ dist
 tsconfig.tsbuildinfo
 .DS_Store
 *.local
+
+# source interview documents stay local (public repo)
+docs/ai/*
+!docs/ai/README.md
