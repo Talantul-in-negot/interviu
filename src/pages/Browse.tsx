@@ -36,18 +36,22 @@ export function Browse() {
     setFilters({});
     setOpenId(focus);
     setHighlightId(focus);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  // Kept apart from the effect above: clearing the URL parameter re-runs that one, which would cancel these timers.
+  useEffect(() => {
+    if (!highlightId) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const scrollTimer = setTimeout(() => {
-      itemRefs.current[focus]?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+      itemRefs.current[highlightId]?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
     }, 80);
     const clearTimer = setTimeout(() => setHighlightId(null), 1600);
-    setSearchParams({}, { replace: true });
     return () => {
       clearTimeout(scrollTimer);
       clearTimeout(clearTimer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, [highlightId]);
 
   return (
     <div className="flex flex-col gap-4">

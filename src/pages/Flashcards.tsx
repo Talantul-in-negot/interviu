@@ -54,7 +54,8 @@ export function Flashcards() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (robotDeschis()) return;
-      if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
+      const t = e.target;
+      if (t instanceof HTMLTextAreaElement || t instanceof HTMLInputElement || t instanceof HTMLSelectElement) return;
       if (e.code === 'Space') {
         e.preventDefault();
         setRevealed((r) => !r);

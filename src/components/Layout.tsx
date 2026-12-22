@@ -51,6 +51,11 @@ export function Layout() {
     <div className="min-h-screen text-mint-900 dark:text-mint-50">
       <a
         href="#main-content"
+        onClick={(e) => {
+          e.preventDefault(); // the app's routes live in the hash, so following the link would look like a missing page
+          document.getElementById('main-content')?.focus({ preventScroll: true });
+          window.scrollTo(0, 0);
+        }}
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-mint-900"
       >
         Sari la conținut
@@ -109,7 +114,7 @@ export function Layout() {
           </nav>
         )}
       </header>
-      <main id="main-content" className="mx-auto max-w-5xl px-4 py-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-6 focus:outline-none">
         <Outlet key={domain} />
       </main>
     </div>

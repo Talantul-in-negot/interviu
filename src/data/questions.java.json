@@ -151,7 +151,7 @@
     "category": "java8",
     "difficulty": "medium",
     "tags": ["streams", "exercise"],
-    "answerMd": "Folosim `filter()` împreună cu `findFirst()`:\n\n```java\nList<String> names = Arrays.asList(\"John\", \"Steve\", \"Mary\", \"Susan\");\nOptional<String> result = names.stream()\n  .filter(name -> name.contains(\"s\"))\n  .findFirst();\n```\n\nRezultatul va fi `Optional.empty()` dacă nu există niciun element potrivit. Aici rezultatul este `Optional[\"Steve\"]`. Atenție: `contains(\"s\")` e case-sensitive, nu găsește `S` mare."
+    "answerMd": "Folosim `filter()` împreună cu `findFirst()`:\n\n```java\nList<String> names = Arrays.asList(\"John\", \"Steve\", \"Mary\", \"Susan\");\nOptional<String> result = names.stream()\n  .filter(name -> name.contains(\"s\"))\n  .findFirst();\n```\n\nRezultatul va fi `Optional.empty()` dacă nu există niciun element potrivit. Aici rezultatul este `Optional[Susan]`. Atenție: `contains(\"s\")` e case-sensitive, deci „Steve” (are doar `S` mare) nu se potrivește."
   },
   {
     "id": "java8-6",
@@ -183,7 +183,7 @@
     "category": "java8",
     "difficulty": "hard",
     "tags": ["streams", "exercise"],
-    "answerMd": "Folosim `filter()` pentru selectare și `map()` pentru transformare:\n\n```java\nList<String> result = names.stream()\n  .filter(name -> name.contains(\"s\"))\n  .map(name -> name.replace(\"s\", \"*\"))\n  .collect(Collectors.toList());\n```\n\nExemplu: `Steve` → exclus (nu conține `s` mic); `Marius` → `Mari*u`; `Susan` → `Su*an` (doar `s` mic e înlocuit, primul `S` rămâne).",
+    "answerMd": "Folosim `filter()` pentru selectare și `map()` pentru transformare:\n\n```java\nList<String> result = names.stream()\n  .filter(name -> name.contains(\"s\"))\n  .map(name -> name.replace(\"s\", \"*\"))\n  .collect(Collectors.toList());\n```\n\nExemplu: `Steve` → exclus (nu conține `s` mic); `Marius` → `Mariu*`; `Susan` → `Su*an` (doar `s` mic e înlocuit, primul `S` rămâne).",
     "interviewerNote": "Candidatul să înțeleagă diferența dintre filter, map, findFirst, Optional și collect — exercițiu foarte bun pentru Java 8."
   },
   {

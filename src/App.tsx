@@ -1,4 +1,4 @@
-import { HashRouter, Routes, Route } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { Home } from './pages/Home';
 import { Flashcards } from './pages/Flashcards';
@@ -20,6 +20,7 @@ export default function App() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="my-questions" element={<MyQuestions />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
     </HashRouter>

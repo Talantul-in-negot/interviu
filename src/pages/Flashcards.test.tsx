@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Flashcards } from './Flashcards';
 import { useAppStore } from '../store/useAppStore';
@@ -25,6 +25,15 @@ describe('Flashcards', () => {
     expect(questionText()).not.toBe(first);
     expect(queueLeft()).toBe(before - 1);
     expect(useAppStore.getState().reviewLog).toHaveLength(1);
+  });
+
+  it('ignores the shortcuts while the category list has focus', () => {
+    render(<Flashcards />);
+    const first = questionText();
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'n', code: 'KeyN' });
+    expect(questionText()).toBe(first);
+    fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN' }); // elsewhere the shortcut still skips
+    expect(questionText()).not.toBe(first);
   });
 
   it('does not show a rated question again in the same session', async () => {
