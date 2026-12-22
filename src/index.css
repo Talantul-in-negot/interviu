@@ -68,3 +68,19 @@ html.dark body {
 .prose-answer th, .prose-answer td {
   @apply border border-mint-200 dark:border-mint-700 px-2 py-1 text-left;
 }
+
+/* Butoanele robotului comun: stilul implicit din shared/robotel.v2.js are specificitate zero, iar resetarea Tailwind îl anulează. */
+.helper-pop .btn:not(.sec) {
+  background: #2f6fd6;
+  color: #fff;
+  padding: 9px 14px;
+  border-radius: 8px;
+  font-size: 0.95rem;
+}
+.helper-pop .btn.sec {
+  background: #e7ecf8;
+  color: #1f2a5a;
+  padding: 9px 14px;
+  border-radius: 8px;
+  font-size: 0.95rem;
+}
