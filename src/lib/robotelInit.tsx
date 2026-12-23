@@ -96,6 +96,10 @@ export function startRobotel(): void {
     placeholder: 'Scrie întrebarea ta (ex: ce este un Singleton?)',
     nota: 'Răspunsurile vin din întrebările din aplicație. Nu e inteligență artificială.',
     salut: 'Salut! Întreabă-mă ceva din întrebările de interviu sau despre cum folosești aplicația.',
+    app: 'interviu',
+    pot: 'caut un răspuns în întrebările de interviu și te duc la el',
+    progres: 'Din Setări poți exporta tot progresul într-un fișier și îl poți importa pe orice dispozitiv.',
+    pasi: () => [{ rang: 4, text: 'Fă o rundă de flashcarduri: cele de repetat azi vin primele.', buton: 'Deschide flashcardurile', mergi: () => mergi(R, '/flashcards') }],
     sugestii: () => pickSuggestions(intrebari()),
     priveste: { in: '#root', nou: '.rb-question' }, // robotul se uită la fiecare întrebare nouă
     raspunde: (q: string) => {
