@@ -4,6 +4,7 @@ import { persist } from 'zustand/middleware';
 import { CATEGORY_LABELS, type Question } from '../data/types';
 import { DEFAULT_DOMAIN, DOMAIN_BY_ID, DOMAIN_OF_CATEGORY, isDomainId, type DomainId } from '../data/domains';
 import { bucurie, statRaspuns } from '../lib/statistici';
+import { plainAnswer } from '../lib/robotQuiz';
 import type { AppSettings, QuestionProgress, ReviewLogEntry } from '../data/progress';
 import { DEFAULT_SETTINGS, EMPTY_PROGRESS, clampTimerSeconds } from '../data/progress';
 import { review, type Rating } from '../lib/scheduler';
@@ -82,7 +83,7 @@ export const useAppStore = create<AppState>()(
         const q = get().allQuestions().find((x) => x.id === questionId);
         sirCorecte = rating === 'again' ? 0 : sirCorecte + 1;
         if (sirCorecte > 0 && sirCorecte % 10 === 0) bucurie(); // 10 întrebări la rând ținute minte
-        if (q) statRaspuns({ s: CATEGORY_LABELS[q.category] ?? q.category, ok: rating !== 'again', q: q.text, c: q.answerMd.replace(/[#*`>_-]+/g, ' ') });
+        if (q) statRaspuns({ s: CATEGORY_LABELS[q.category] ?? q.category, ok: rating !== 'again', q: q.text, c: plainAnswer(q) });
       },
 
       setNotes: (questionId, notes) => {

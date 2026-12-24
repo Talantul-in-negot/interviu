@@ -8,6 +8,7 @@ import { CATEGORY_LABELS, type Question } from '../data/types';
 import { DOMAIN_OF_CATEGORY } from '../data/domains';
 import { DIFFICULTY_LABEL } from '../components/Shared';
 import { statPornire } from './statistici';
+import { quizSets } from './robotQuiz';
 
 /**
  * Asistentul „Întreabă-mă”: robotul comun (shared/robotel.v2.js, același ca în celelalte aplicații).
@@ -104,6 +105,10 @@ export function startRobotel(): void {
     pot: 'caut un răspuns în întrebările de interviu și te duc la el',
     progres: 'Din Setări poți exporta tot progresul într-un fișier și îl poți importa pe orice dispozitiv.',
     pasi: () => [{ rang: 4, text: 'Fă o rundă de flashcarduri: cele de repetat azi vin primele.', buton: 'Deschide flashcardurile', mergi: () => mergi(R, '/flashcards') }],
+    seturi: () => quizSets(intrebari(), markdown).map((s) => ({ ...s, lectie: () => mergi(R, `/flashcards?cat=${encodeURIComponent(s.categorie)}`) })),
+    planLectie: 'treci prin flashcarduri',
+    testul: 'interviu',
+    exercitii: { rich: markdown }, // întrebările au și cod: `mvn clean`
     sugestii: () => pickSuggestions(intrebari()),
     priveste: { in: '#root', nou: '.rb-question' }, // robotul se uită la fiecare întrebare nouă
     raspunde: (q: string) => {
