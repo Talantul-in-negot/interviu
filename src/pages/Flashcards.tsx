@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAppStore, useAllQuestions, useDomain } from '../store/useAppStore';
 import { EMPTY_PROGRESS } from '../data/progress';
 import { isDue, type Rating } from '../lib/scheduler';
@@ -23,6 +24,17 @@ export function Flashcards() {
   const rate = useAppStore((s) => s.rate);
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [revealed, setRevealed] = useState(false);
+  // robotul trimite aici cu o categorie anume (/flashcards?cat=java): se alege o dată, apoi adresa rămâne curată
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const cat = params.get('cat');
+    if (!cat) return;
+    if (allQuestions.some((q) => q.category === cat)) {
+      setCategory(cat as Category);
+      setRevealed(false);
+    }
+    setParams({}, { replace: true });
+  }, [params, setParams, allQuestions]);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
 
   const queue = useMemo(() => {

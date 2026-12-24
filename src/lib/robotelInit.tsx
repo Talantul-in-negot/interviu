@@ -2,7 +2,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { useAppStore } from '../store/useAppStore';
 import { FAQS, type FaqEntry } from './assistantFaq';
 import { normalizeText, searchQuestions } from './assistantSearch';
-import { cut, cutMarkdown, pickSuggestions } from './assistantAnswer';
+import { cut, cutMarkdown, followUp, pickSuggestions } from './assistantAnswer';
 import { MarkdownAnswer } from '../components/MarkdownAnswer';
 import { CATEGORY_LABELS, type Question } from '../data/types';
 import { DOMAIN_OF_CATEGORY } from '../data/domains';
@@ -28,6 +28,8 @@ interface Hit {
   q: Question;
   term: string;
 }
+
+const CARD = 320; // câte semne din răspuns încap în cardul robotului
 
 const motor = () => (globalThis as { Robotel?: Motor }).Robotel;
 let pornit = false;
@@ -79,7 +81,7 @@ export function startRobotel(): void {
     return h('div', { class: 'helper-card' },
       h('p', { class: 'helper-kind' }, `${CATEGORY_LABELS[q.category]} · ${DIFFICULTY_LABEL[q.difficulty]}`),
       h('p', {}, h('b', {}, q.text)),
-      markdown(cutMarkdown(q.answerMd, 320)),
+      markdown(cutMarkdown(q.answerMd, CARD)),
       h('button', { type: 'button', class: 'btn sec', onclick: () => mergi(R, `/browse?focus=${encodeURIComponent(q.id)}`) }, '📍 Du-mă la răspuns'));
   };
 
@@ -97,6 +99,8 @@ export function startRobotel(): void {
     nota: 'Răspunsurile vin din întrebările din aplicație. Nu e inteligență artificială.',
     salut: 'Salut! Întreabă-mă ceva din întrebările de interviu sau despre cum folosești aplicația.',
     app: 'interviu',
+    teme: true, // după o întrebare: „explică mai simplu”, „dă-mi un exemplu”, „dă-mi un exercițiu”
+    desen: markdown,
     pot: 'caut un răspuns în întrebările de interviu și te duc la el',
     progres: 'Din Setări poți exporta tot progresul într-un fișier și îl poți importa pe orice dispozitiv.',
     pasi: () => [{ rang: 4, text: 'Fă o rundă de flashcarduri: cele de repetat azi vin primele.', buton: 'Deschide flashcardurile', mergi: () => mergi(R, '/flashcards') }],
@@ -111,6 +115,13 @@ export function startRobotel(): void {
         n: normalizeText(q),
         faq: FAQS.map((f) => ({ k: f.pattern, f })),
         hits,
+        tema: (x: Hit) => {
+          const f = followUp(x.q.answerMd, CARD);
+          return {
+            nume: cut(x.q.text, 70), text: f.text, exemple: f.examples, vazute: f.shown,
+            exercitiu: { buton: `🃏 Flashcarduri: ${CATEGORY_LABELS[x.q.category]}`, mergi: () => mergi(R, `/flashcards?cat=${encodeURIComponent(x.q.category)}`) },
+          };
+        },
         prag: 0, // întrebarea frecventă și rezultatul căutării se arată împreună, ca până acum
         same: (a: Hit, b: Hit) => a.term === b.term,
         carduri: { faq: (x: { f: FaqEntry }) => cardFaq(x.f), hit: cardHit, nimic },

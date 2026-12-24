@@ -12,6 +12,15 @@ export function cutMarkdown(s: string, n: number): string {
   return truncated.trimEnd() + '…';
 }
 
+/** Ce se poate cere mai departe despre o întrebare: ideea de bază (primul paragraf) și exemplele de cod din răspuns.
+    `shown` = câte exemple se văd deja întregi în cardul tăiat la `limit` semne. */
+export function followUp(answerMd: string, limit: number): { text: string; examples: string[]; shown: number } {
+  const blocks = answerMd.match(/```[\s\S]*?```/g) ?? [];
+  const card = cutMarkdown(answerMd, limit);
+  const text = answerMd.replace(/```[\s\S]*?```/g, '\n\n').split(/\n\s*\n/).map((p) => p.trim()).find(Boolean) ?? '';
+  return { text, examples: blocks, shown: blocks.filter((b) => card.includes(b)).length };
+}
+
 /** Sugestiile din fereastra robotului: două întrebări la întâmplare din aplicație și două despre aplicație. */
 export function pickSuggestions(questions: Question[], random: () => number = Math.random): string[] {
   const pool = [...questions];

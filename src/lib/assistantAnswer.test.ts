@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cut, cutMarkdown, pickSuggestions } from './assistantAnswer';
+import { cut, cutMarkdown, pickSuggestions, followUp } from './assistantAnswer';
 import type { Question } from '../data/types';
 
 const q = (id: string, text: string) => ({ id, text }) as Question;
@@ -39,5 +39,19 @@ describe('pickSuggestions', () => {
   });
   it('este determinist cu un generator dat', () => {
     expect(pickSuggestions(all, () => 0)).toEqual(pickSuggestions(all, () => 0));
+  });
+});
+
+describe('followUp', () => {
+  const md = 'Un Singleton are o singură instanță. Se folosește rar.\n\n```java\nclass A {}\n```\n\n- detaliu\n\n```java\nclass B {}\n```';
+  it('ia primul paragraf și exemplele de cod, cu cele deja arătate numărate', () => {
+    const f = followUp(md, 90);
+    expect(f.text).toBe('Un Singleton are o singură instanță. Se folosește rar.');
+    expect(f.examples).toHaveLength(2);
+    expect(f.shown).toBe(1);
+    expect(followUp(md, 1000).shown).toBe(2);
+  });
+  it('merge și fără cod', () => {
+    expect(followUp('Doar text.', 320)).toEqual({ text: 'Doar text.', examples: [], shown: 0 });
   });
 });

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { Flashcards } from './Flashcards';
 import { useAppStore } from '../store/useAppStore';
 
@@ -15,7 +16,7 @@ beforeEach(() => {
 describe('Flashcards', () => {
   it('moves on to the next question after a rating', async () => {
     const user = userEvent.setup();
-    render(<Flashcards />);
+    render(<Flashcards />, { wrapper: MemoryRouter });
     const first = questionText();
     const before = queueLeft();
 
@@ -28,7 +29,7 @@ describe('Flashcards', () => {
   });
 
   it('ignores the shortcuts while the category list has focus', () => {
-    render(<Flashcards />);
+    render(<Flashcards />, { wrapper: MemoryRouter });
     const first = questionText();
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'n', code: 'KeyN' });
     expect(questionText()).toBe(first);
@@ -38,7 +39,7 @@ describe('Flashcards', () => {
 
   it('does not show a rated question again in the same session', async () => {
     const user = userEvent.setup();
-    render(<Flashcards />);
+    render(<Flashcards />, { wrapper: MemoryRouter });
     const seen = new Set<string | null | undefined>();
     for (let i = 0; i < 4; i++) {
       seen.add(questionText());
