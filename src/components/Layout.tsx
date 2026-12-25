@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useTheme } from '../hooks/useTheme';
 import { useAppStore } from '../store/useAppStore';
+import { QuestionsGate } from './QuestionsGate';
 import { DOMAINS, isDomainId } from '../data/domains';
 
 const NAV = [
@@ -115,7 +116,11 @@ export function Layout() {
         )}
       </header>
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-6 focus:outline-none">
-        <Outlet key={domain} />
+        <QuestionsGate key={domain} domain={domain}>
+          <Suspense fallback={<p role="status" className="py-10 text-center">Se încarcă…</p>}>
+            <Outlet />
+          </Suspense>
+        </QuestionsGate>
       </main>
     </div>
   );

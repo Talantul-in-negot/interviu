@@ -3,6 +3,9 @@ import { cleanup, render, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Browse } from './Browse';
 import { useAppStore } from '../store/useAppStore';
+import { loadBank } from '../data/banks';
+
+await loadBank('java');
 
 const scrollIntoView = vi.fn();
 

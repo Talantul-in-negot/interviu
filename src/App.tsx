@@ -1,12 +1,16 @@
+import { lazy } from 'react';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { LoadError } from './components/LoadError';
 import { Layout } from './components/Layout';
 import { Home } from './pages/Home';
 import { Flashcards } from './pages/Flashcards';
 import { Browse } from './pages/Browse';
 import { MockInterview } from './pages/MockInterview';
-import { Dashboard } from './pages/Dashboard';
 import { MyQuestions } from './pages/MyQuestions';
 import { Settings } from './pages/Settings';
+
+// the charts library is a quarter of the app and only this page draws charts
+const Dashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard }), () => ({ default: LoadError })));
 
 export default function App() {
   return (

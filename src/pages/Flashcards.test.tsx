@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { Flashcards } from './Flashcards';
 import { useAppStore } from '../store/useAppStore';
+import { loadBank } from '../data/banks';
+
+await loadBank('java');
 
 const questionText = () => document.querySelector('.rb-question')?.textContent;
 const queueLeft = () => Number(document.body.textContent?.match(/(\d+) rămase/)?.[1]);

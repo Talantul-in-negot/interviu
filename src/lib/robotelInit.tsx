@@ -95,7 +95,7 @@ export function startRobotel(): void {
   statPornire();
   R.init({
     titlu: 'Întreabă-mă',
-    subtitlu: `Răspund din cele ${intrebari().length} întrebări din aplicație și te duc la locul lor.`,
+    subtitlu: 'Răspund din întrebările din aplicație și te duc la locul lor.',
     placeholder: 'Scrie întrebarea ta (ex: ce este un Singleton?)',
     nota: 'Răspunsurile vin din întrebările din aplicație. Nu e inteligență artificială.',
     salut: 'Salut! Întreabă-mă ceva din întrebările de interviu sau despre cum folosești aplicația.',

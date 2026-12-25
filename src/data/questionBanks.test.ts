@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { bankOf, loadAllBanks, loadedQuestions } from './banks';
 import { DOMAINS, DOMAIN_OF_CATEGORY } from './domains';
-import { seedQuestions } from '../store/useAppStore';
+
+await loadAllBanks();
+const seedQuestions = loadedQuestions();
 
 describe('seed question banks', () => {
   it('has unique ids', () => {
@@ -11,6 +14,10 @@ describe('seed question banks', () => {
   it('only uses categories that belong to a domain', () => {
     const unknown = seedQuestions.filter((q) => !DOMAIN_OF_CATEGORY[q.category]).map((q) => `${q.id}:${q.category}`);
     expect(unknown).toEqual([]);
+  });
+
+  it('keeps in each file only the questions of its domain, since a domain loads only its own file', () => {
+    for (const d of DOMAINS) for (const q of bankOf(d.id)!) expect(DOMAIN_OF_CATEGORY[q.category], q.id).toBe(d.id);
   });
 
   it('has complete, valid fields', () => {

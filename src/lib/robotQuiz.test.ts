@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Question } from '../data/types';
-import { useAppStore } from '../store/useAppStore';
+import { loadAllBanks, loadedQuestions } from '../data/banks';
 import { plainAnswer, quizSets } from './robotQuiz';
 
-const questions = useAppStore.getState().allQuestions();
+await loadAllBanks();
+const questions = loadedQuestions();
 
 describe('robot quiz', () => {
   it('has one set per category, with every question once', () => {

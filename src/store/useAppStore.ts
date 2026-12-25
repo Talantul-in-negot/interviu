@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { CATEGORY_LABELS, type Question } from '../data/types';
 import { DEFAULT_DOMAIN, DOMAIN_BY_ID, DOMAIN_OF_CATEGORY, isDomainId, type DomainId } from '../data/domains';
+import { bankOf, loadedQuestions } from '../data/banks';
 import { bucurie, statRaspuns } from '../lib/statistici';
 import { plainAnswer } from '../lib/robotQuiz';
 import type { AppSettings, QuestionProgress, ReviewLogEntry } from '../data/progress';
@@ -30,8 +31,6 @@ const writeKey = (key: string): void => {
 };
 
 let sirCorecte = 0; // câte întrebări la rând au fost ținute minte (în sesiunea curentă)
-const seedModules = import.meta.glob<Question[]>('../data/questions.*.json', { eager: true, import: 'default' });
-const SEED: Question[] = Object.values(seedModules).flat();
 
 interface AppState {
   customQuestions: Question[];
@@ -68,7 +67,7 @@ export const useAppStore = create<AppState>()(
       domain: DEFAULT_DOMAIN,
 
       setDomain: (domain) => set({ domain }),
-      allQuestions: () => [...SEED, ...get().customQuestions],
+      allQuestions: () => [...loadedQuestions(), ...get().customQuestions],
       progressOf: (id) => get().progress[id] ?? EMPTY_PROGRESS,
 
       rate: (questionId, rating, mode) => {
@@ -160,9 +159,9 @@ export const useAppStore = create<AppState>()(
   ),
 );
 
-export { SEED as seedQuestions };
-
 /**
+ * The questions of the current domain. The pages are shown by QuestionsGate only after its bank has loaded.
+ *
  * Selecting `s.allQuestions` (a stable function reference) and calling it would
  * never re-render on data changes, since zustand only re-renders when the
  * *selected* value's reference changes. Select the actual data and recompute.
@@ -171,7 +170,7 @@ export function useAllQuestions(): Question[] {
   const customQuestions = useAppStore((s) => s.customQuestions);
   const domain = useAppStore((s) => s.domain);
   return useMemo(
-    () => [...SEED, ...customQuestions].filter((q) => DOMAIN_OF_CATEGORY[q.category] === domain),
+    () => [...(bankOf(domain) ?? []), ...customQuestions.filter((q) => DOMAIN_OF_CATEGORY[q.category] === domain)],
     [customQuestions, domain],
   );
 }
